@@ -559,16 +559,16 @@ structured data with `generation` and `built_at`:
 
 ```python
 def cmdloop(self, intro=""):
-    outermost = not self._in_cmdloop    # False for a call made from inside a command
+    outermost = not self._in_cmdloop  # False for a call made from inside a command
     self._in_cmdloop = True
     try:
         if outermost:
-            self._start()        # the first description, then the server
+            self._start()  # the first description, then the server
         return super().cmdloop(intro)
     finally:
         if outermost:
             self._in_cmdloop = False
-            self._stop()         # safe to call twice, and after a start which failed
+            self._stop()  # safe to call twice, and after a start which failed
 ```
 
 - **Only the outermost `cmdloop()` of an application starts and stops the server;** the mark is kept

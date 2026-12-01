@@ -78,12 +78,12 @@ exactly-once complete history, and no toolbar leakage. Dynamic gates confirm 8/8
 and partial paints, zero erases, and no cursor reports in the band at each height. These remain
 ordinary-command gates, separate from intentional handoffs and manual transition qualification.
 
-- [20260912T150012Z-stage4-final-12-acceptance](toolbar-flicker-harness/runs/20260912T150012Z-stage4-final-12-acceptance/result.json)
-- [20260912T150031Z-stage4-final-12-dynamic_gate](toolbar-flicker-harness/runs/20260912T150031Z-stage4-final-12-dynamic_gate/result.json)
-- [20260912T150040Z-stage4-final-24-acceptance](toolbar-flicker-harness/runs/20260912T150040Z-stage4-final-24-acceptance/result.json)
-- [20260912T150105Z-stage4-final-24-dynamic_gate](toolbar-flicker-harness/runs/20260912T150105Z-stage4-final-24-dynamic_gate/result.json)
-- [20260912T150114Z-stage4-final-40-acceptance](toolbar-flicker-harness/runs/20260912T150114Z-stage4-final-40-acceptance/result.json)
-- [20260912T150146Z-stage4-final-40-dynamic_gate](toolbar-flicker-harness/runs/20260912T150146Z-stage4-final-40-dynamic_gate/result.json)
+- [20260912T150012Z-stage4-final-12-acceptance](../toolbar-flicker-harness/runs/20260912T150012Z-stage4-final-12-acceptance/result.json)
+- [20260912T150031Z-stage4-final-12-dynamic_gate](../toolbar-flicker-harness/runs/20260912T150031Z-stage4-final-12-dynamic_gate/result.json)
+- [20260912T150040Z-stage4-final-24-acceptance](../toolbar-flicker-harness/runs/20260912T150040Z-stage4-final-24-acceptance/result.json)
+- [20260912T150105Z-stage4-final-24-dynamic_gate](../toolbar-flicker-harness/runs/20260912T150105Z-stage4-final-24-dynamic_gate/result.json)
+- [20260912T150114Z-stage4-final-40-acceptance](../toolbar-flicker-harness/runs/20260912T150114Z-stage4-final-40-acceptance/result.json)
+- [20260912T150146Z-stage4-final-40-dynamic_gate](../toolbar-flicker-harness/runs/20260912T150146Z-stage4-final-40-dynamic_gate/result.json)
 
 Final full-suite rerun: 2647 passed, 6 skipped (4.11 seconds).
 
