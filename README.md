@@ -13,10 +13,10 @@ they can be reviewed.
 
 ## What is here
 
-| Directory | What it holds                                                                                                                                                                                                |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `specs/`  | Design specifications. One for each piece of work: the intent, the goals and non-goals, the constraints, the approaches considered, the design which was chosen, and how it is to be tested.                 |
-| `plans/`  | Implementation plans, and the records written while carrying them out: stage plans, what each stage did and what evidence it left, handoff notes between stages, and drafts of issues which the work led to. |
+| Directory | What it holds                                                                                                                                                                                |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `specs/`  | Design specifications. One for each piece of work: the intent, the goals and non-goals, the constraints, the approaches considered, the design which was chosen, and how it is to be tested. |
+| `plans/`  | Implementation plans, and the records written while carrying them out: stage plans, what each stage did and what evidence it left, and handoff notes between stages.                         |
 
 A file is named for the day it was begun and for its subject, `YYYY-MM-DD-subject.md`, so that a
 directory lists in the order things happened. A specification and the plans which carry it out share
@@ -39,12 +39,11 @@ one table cell had a `|` escaped so that its table renders. So:
 - A path such as `~/.superpowers/specs/...` or `~/.superpowers/plans/...` in one of them means
   `specs/...` or `plans/...` here.
 - The plans for the toolbar refer to a test harness, `toolbar-flicker-harness`, and to the records
-  of its runs. Only that harness's two README files are here, under
-  [`plans/toolbar-flicker-harness/`](plans/toolbar-flicker-harness/). Its scripts and run records
-  are not in this repository.
+  of its runs. The harness is working material and not a design document, so none of it is in this
+  repository.
 - A path such as `~/src/python/cmd2` is a checkout of the cmd2 repository.
-- A few links point to documents which were not kept, such as the reviews of the reserved-row
-  specification.
+- A few links point to things which are not here: files of that harness, and the reviews of the
+  reserved-row specification.
 
 ## Working on the documents
 
