@@ -1,0 +1,5 @@
+[default]
+extend-ignore-re = [
+    # Abbreviated and full Git commit hashes, which the documents quote and which can contain short words
+    "\\b[0-9a-f]{7,40}\\b",
+]
