@@ -33,7 +33,8 @@ a subject and refer to each other.
 
 The documents dated up to 1 December 2026 were written before this repository existed, when they
 were kept in a directory on their author's machine. They are here as they were written, apart from
-formatting, so:
+formatting and two small corrections: a path which named a home directory is written with `~`, and
+one table cell had a `|` escaped so that its table renders. So:
 
 - A path such as `~/.superpowers/specs/...` or `~/.superpowers/plans/...` in one of them means
   `specs/...` or `plans/...` here.
@@ -67,9 +68,16 @@ which runs on every pull request and on every push to `main`:
   characters, as in the cmd2 repository.
 - [typos](https://github.com/crate-ci/typos) checks spelling.
 - A few general checks: files end with one newline, no trailing whitespace, no merge conflict
-  markers, no private keys, and YAML and JSON which parse.
+  markers, no private keys, and YAML, TOML and JSON which parse.
 
 `make check` must pass before a change is committed.
+
+The version of Prettier is set in two places, `.pre-commit-config.yaml` for the checks and
+`package.json` for `make format` and editors. Change both together: two versions can lay the same
+table out differently, and then the check and the format disagree.
+
+In a table, write a `|` inside a cell as `\|`, even inside a code span. Otherwise it divides the
+cell, and the table may not render.
 
 ## Conventions
 

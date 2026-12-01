@@ -18,6 +18,9 @@ repos:
     hooks:
       - id: prettier
         additional_dependencies:
+          # The same version as in package.json, which 'make format' and editors use. Change
+          # both together: two versions of Prettier can lay the same table out differently, and
+          # then the check and the format disagree.
           - prettier@3.8.3
 
   - repo: https://github.com/crate-ci/typos
