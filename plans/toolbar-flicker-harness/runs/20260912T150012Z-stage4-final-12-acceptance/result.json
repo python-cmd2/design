@@ -1,0 +1,222 @@
+{
+  "status": "ok",
+  "windows": [
+    {
+      "label": "empty",
+      "completed": true,
+      "disappearances": [],
+      "visible_after": true
+    },
+    {
+      "label": "silent00",
+      "completed": true,
+      "disappearances": [],
+      "visible_after": true
+    },
+    {
+      "label": "silent01",
+      "completed": true,
+      "disappearances": [],
+      "visible_after": true
+    },
+    {
+      "label": "silent02",
+      "completed": true,
+      "disappearances": [],
+      "visible_after": true
+    },
+    {
+      "label": "silent03",
+      "completed": true,
+      "disappearances": [],
+      "visible_after": true
+    },
+    {
+      "label": "silent04",
+      "completed": true,
+      "disappearances": [],
+      "visible_after": true
+    },
+    {
+      "label": "silent05",
+      "completed": true,
+      "disappearances": [],
+      "visible_after": true
+    },
+    {
+      "label": "wrapping",
+      "completed": true,
+      "disappearances": [],
+      "visible_after": true
+    },
+    {
+      "label": "silent06",
+      "completed": true,
+      "disappearances": [],
+      "visible_after": true
+    },
+    {
+      "label": "silent07",
+      "completed": true,
+      "disappearances": [],
+      "visible_after": true
+    },
+    {
+      "label": "silent08",
+      "completed": true,
+      "disappearances": [],
+      "visible_after": true
+    },
+    {
+      "label": "silent09",
+      "completed": true,
+      "disappearances": [],
+      "visible_after": true
+    },
+    {
+      "label": "silent10",
+      "completed": true,
+      "disappearances": [],
+      "visible_after": true
+    },
+    {
+      "label": "silent11",
+      "completed": true,
+      "disappearances": [],
+      "visible_after": true
+    },
+    {
+      "label": "silent12",
+      "completed": true,
+      "disappearances": [],
+      "visible_after": true
+    },
+    {
+      "label": "silent13",
+      "completed": true,
+      "disappearances": [],
+      "visible_after": true
+    },
+    {
+      "label": "silent14",
+      "completed": true,
+      "disappearances": [],
+      "visible_after": true
+    },
+    {
+      "label": "silent15",
+      "completed": true,
+      "disappearances": [],
+      "visible_after": true
+    },
+    {
+      "label": "silent16",
+      "completed": true,
+      "disappearances": [],
+      "visible_after": true
+    },
+    {
+      "label": "silent17",
+      "completed": true,
+      "disappearances": [],
+      "visible_after": true
+    },
+    {
+      "label": "silent18",
+      "completed": true,
+      "disappearances": [],
+      "visible_after": true
+    },
+    {
+      "label": "silent19",
+      "completed": true,
+      "disappearances": [],
+      "visible_after": true
+    }
+  ],
+  "startup_visible": true,
+  "erase_caused": 0,
+  "other_caused": 0,
+  "other_caused_ops": [],
+  "total_disappearances": 0,
+  "windows_bar_visible_after": 22,
+  "first_permanently_absent_index": null,
+  "history_reports": {
+    "after_wrapping_scrolled_offscreen": {
+      "counts": {
+        "MARKER00": 1,
+        "MARKER01": 1,
+        "MARKER02": 1,
+        "MARKER03": 1,
+        "MARKER04": 1,
+        "MARKER05": 1,
+        "MARKER06": 1,
+        "MARKER07": 1,
+        "MARKER08": 1,
+        "MARKER09": 1,
+        "MARKER10": 1,
+        "MARKER11": 1,
+        "MARKER12": 1,
+        "MARKER13": 1,
+        "MARKER14": 1,
+        "MARKER15": 1,
+        "MARKER16": 1,
+        "MARKER17": 1,
+        "MARKER18": 1,
+        "MARKER19": 1
+      },
+      "missing": [],
+      "duplicated": [],
+      "out_of_order": [],
+      "wrapped_count": 1,
+      "wrapped_ok": true,
+      "wrapped_continuation_prompt_shown": true,
+      "toolbar_rows_in_history": 0
+    },
+    "before_exit": {
+      "counts": {
+        "MARKER00": 1,
+        "MARKER01": 1,
+        "MARKER02": 1,
+        "MARKER03": 1,
+        "MARKER04": 1,
+        "MARKER05": 1,
+        "MARKER06": 1,
+        "MARKER07": 1,
+        "MARKER08": 1,
+        "MARKER09": 1,
+        "MARKER10": 1,
+        "MARKER11": 1,
+        "MARKER12": 1,
+        "MARKER13": 1,
+        "MARKER14": 1,
+        "MARKER15": 1,
+        "MARKER16": 1,
+        "MARKER17": 1,
+        "MARKER18": 1,
+        "MARKER19": 1
+      },
+      "missing": [],
+      "duplicated": [],
+      "out_of_order": [],
+      "wrapped_count": 1,
+      "wrapped_ok": true,
+      "wrapped_continuation_prompt_shown": true,
+      "toolbar_rows_in_history": 0
+    }
+  },
+  "missing": [],
+  "duplicated": [],
+  "prerequisites": {
+    "bar_present_after_every_window": true,
+    "all_windows_completed": true,
+    "idle_clean": true,
+    "gate_ok": true,
+    "startup_visible": true
+  },
+  "continuity_ok": true,
+  "history_ok": true,
+  "verdict": "PASS",
+  "gate_status": "ok",
+  "layout_risks": []
+}
