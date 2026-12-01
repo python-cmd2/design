@@ -1,0 +1,62 @@
+# For documentation on GitHub Actions Workflows, see:
+# https://docs.github.com/en/actions/reference/workflow-syntax-for-github-actions
+name: Tests
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A push to a pull request cancels the run of the push before it, so a run nobody is waiting for
+# doesn't hold runners. A push to main has a group of its own, so every commit on main is tested.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    strategy:
+      matrix:
+        # The tests check the documents and the harness's own logic. Neither drives a terminal,
+        # so one operating system is enough. The Python versions are the oldest and the newest
+        # which cmd2 supports.
+        os: [ubuntu-latest]
+        python-version: ["3.11", "3.15"]
+      fail-fast: false
+    runs-on: ${{ matrix.os }}
+    # A job takes about a minute. Without a limit, one whose test hangs runs for six hours.
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv and set the python version
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install the project
+        run: uv sync --no-default-groups --group test
+
+      # faulthandler_timeout in pyproject.toml makes pytest print the stack of every thread once a
+      # test has run for two minutes. A test which hangs keeps the job going until its timeout, above.
+      - name: Run tests
+        run: uv run --no-default-groups --group test pytest
+
+  # Single stable status check for the whole test matrix, so branch protection
+  # doesn't need updating every time the OS/Python matrix changes.
+  all-tests-passed:
+    name: All Tests Passed
+    if: always()
+    needs: [tests]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail if any matrix job did not succeed
+        if: needs.tests.result != 'success'
+        run: exit 1

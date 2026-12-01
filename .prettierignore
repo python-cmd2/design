@@ -1,0 +1,8 @@
+# File is nicely lined up
+.github/CODEOWNERS
+
+# The records of the harness's runs are kept byte for byte as the harness wrote them
+plans/toolbar-flicker-harness/runs/
+
+# Written by uv
+uv.lock

@@ -1,3 +1,13 @@
+[files]
+extend-exclude = [
+    # The records of the harness's runs are data: screen contents, byte strings and hashes
+    "plans/toolbar-flicker-harness/runs/",
+    # Written by uv
+    "uv.lock",
+    # Its list of rule sets is codes, such as CPY, which are not words
+    "ruff.toml",
+]
+
 [default]
 extend-ignore-re = [
     # Abbreviated and full Git commit hashes, which the documents quote and which can contain short words

@@ -21,11 +21,13 @@ jobs:
         with:
           path: ~/.cache/prek
           key: prek-${{ hashFiles('.pre-commit-config.yaml') }}
-      - name: Install uv
+      - name: Install uv and set the python version
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          # There is no Python project here, so uv has nothing of its own to cache, and it warns
-          # that it found no lock file to key a cache on. The hooks' cache is the step above.
-          enable-cache: false
+          python-version: "3.15"
+      - name: Check that the lock file matches pyproject.toml
+        run: uv lock --locked
+      - name: Install the project
+        run: uv sync --no-default-groups --group quality
       - name: Run prek
-        run: uvx prek run -a --show-diff-on-failure
+        run: uv run --no-default-groups --group quality prek run -a --show-diff-on-failure

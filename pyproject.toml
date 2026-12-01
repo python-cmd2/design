@@ -1,0 +1,59 @@
+[project]
+name = "cmd2-design"
+version = "0"
+description = "Design documents for cmd2, and the test harness which some of them rely on"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = []
+
+# What the test harness under plans/toolbar-flicker-harness imports. It is here so that the
+# harness's own tests can run and its code can be type checked. To measure a cmd2 checkout,
+# the harness is run in that checkout's environment instead: see the harness's README.
+[dependency-groups]
+harness = [
+    "cmd2",
+    "prompt-toolkit>=3.0.53",
+    "pyte>=0.8.2",
+    "rich>=15.0.0",
+]
+dev = [
+    { include-group = "harness" },
+    "prek>=0.3.5",
+    "pytest>=8.1.1",
+    "ruff>=0.17.6",
+    "ty>=0.0.100",
+]
+quality = ["prek>=0.3.5"]
+test = [{ include-group = "harness" }, "pytest>=8.1.1"]
+validate = [{ include-group = "harness" }, "pytest>=8.1.1", "ty>=0.0.100"]
+
+[tool.pytest.ini_options]
+# tests/ checks the documents. The harness's tests are beside the harness.
+testpaths = ["tests", "plans/toolbar-flicker-harness/tests"]
+# The harness's modules import each other by bare name, as scripts run from their own directory do.
+pythonpath = ["plans/toolbar-flicker-harness"]
+# When a test has run for this many seconds, pytest prints the stack of every thread.
+faulthandler_timeout = 120
+
+[tool.uv]
+# There is nothing to build or install: this is a repository of documents with one directory of scripts.
+package = false
+default-groups = ["dev"]
+
+[tool.uv.sources]
+# The harness drives the reserved-row toolbar, which is on this branch of cmd2 and in no release.
+# uv.lock records the commit. Move it on with `uv lock --upgrade-package cmd2`.
+cmd2 = { git = "https://github.com/python-cmd2/cmd2", branch = "reserved_row_toolbar" }
+
+[tool.ty.environment]
+python-version = "3.11"
+# The harness's modules import each other by bare name, as scripts run from their own directory do.
+extra-paths = ["plans/toolbar-flicker-harness", "plans/toolbar-flicker-harness/terminals"]
+
+[tool.ty.src]
+# All the Python here is the harness and the tests. The harness's historical/ sources are kept as
+# they were and are not maintained, and runs/ holds copies of the sources each run used.
+include = ["plans/toolbar-flicker-harness", "tests"]
+exclude = ["plans/toolbar-flicker-harness/historical", "plans/toolbar-flicker-harness/runs"]

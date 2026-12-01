@@ -1,12 +1,28 @@
+# Python development and test
+__pycache__
+*.pyc
+.cache
+.pytest_cache
+.venv
+
+# ruff formatter/linter and ty type checker
+.ruff_cache
+.ty_cache
+
+# What the toolbar test harness writes when it is run: the record of each run, and the scripts its probes generate.
+# The few result.json files which a document links to are tracked all the same; add another with `git add -f`.
+plans/toolbar-flicker-harness/runs/
+plans/toolbar-flicker-harness/.probe_*.py
+
+# Node/npm, used only to install Prettier locally so that an editor formats with the same version as the checks
+node_modules/
+package-lock.json
+
 # macOS
 .DS_Store
 
 # Windows
 Thumbs.db
-
-# Node/npm, used only to install Prettier locally so that an editor formats with the same version as the checks
-node_modules/
-package-lock.json
 
 # PyCharm
 .idea
