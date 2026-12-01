@@ -1,0 +1,6 @@
+# Each line is a file pattern followed by one or more owners. Owners are asked to review
+# pull requests which change the files they own, and the last matching pattern wins.
+# https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+
+# The owner of everything in the repository.
+*       @tleonhardt
