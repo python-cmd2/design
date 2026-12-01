@@ -85,3 +85,7 @@ cell, and the table may not render.
 - Name a new file `YYYY-MM-DD-subject.md`, in `specs/` or in `plans/`.
 - Nothing private goes in a document: no credentials, no personal details, and no path which names a
   person's home directory. Write `~`.
+
+## License
+
+The documents are under the [MIT License](LICENSE), as cmd2 is.
