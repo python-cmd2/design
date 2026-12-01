@@ -1,0 +1,23 @@
+# macOS
+.DS_Store
+
+# Windows
+Thumbs.db
+
+# Node/npm, used only to install Prettier locally so that an editor formats with the same version as the checks
+node_modules/
+package-lock.json
+
+# PyCharm
+.idea
+
+# Visual Studio Code
+.vscode
+
+# Editor backup and swap files
+*~
+*.swp
+
+# Local settings of AI coding tools
+.claude/
+.gemini/
