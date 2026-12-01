@@ -2,7 +2,7 @@
 
 Date: 2026-11-14. Branch: `stage5-pager-investigation`, cut from `reserved_row_toolbar` at
 `54c3366f` (Stage 4 merged). Plan:
-[Stage 5 of the implementation plan](2026-09-07-reserved-row-implementation-plan.md).
+[Stage 5 of the implementation plan](../2026-09-07-reserved-row-implementation-plan.md).
 
 **Status (2026-12-01): F1, F2 and F3 are done and Windows is measured. PR #1815 is at `19e6e9df`
 with CI green, its evidence refreshed on macOS and Linux, three checks passed on Windows at that

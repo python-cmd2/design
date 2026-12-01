@@ -53,7 +53,7 @@ the choices in "Decisions needed" are still open. Supplements, and does not repl
   from 1,052. `reserved_row_toolbar` merges `builtin_pager`, never `consolidated_toolbar` directly,
   because the latter carries the commit which removes the pager. #1813 (print `ppaged()` output when
   the pager program is missing) is a separate small PR to `main`. The details are in the
-  [Stage 5 record](2026-11-14-stage5-pager-spike.md).
+  [Stage 5 record](2026-09-07-reserved-row-stage-notes/2026-11-14-stage5-pager-spike.md).
 - **Harness:** `consolidated_app.py`, `functional.py` and `functional_app.py` were added to
   `toolbar-flicker-harness/`; its README describes them. Acceptance captures for #1745 are under
   `runs/*-pr1745-*`.

@@ -2,9 +2,9 @@
 
 Started 2026-12-01 on `stage6-toolbar-organization`, created from `reserved_row_toolbar` at
 `dce9e99a` (the Stage 5 merge plus `main` through #1848). The stage's five steps and its gate are in
-[the implementation plan](2026-09-07-reserved-row-implementation-plan.md). This file is the stage's
-record: the inventory, the proposed arrangement, what the maintainer decided, what was changed and
-the evidence.
+[the implementation plan](../2026-09-07-reserved-row-implementation-plan.md). This file is the
+stage's record: the inventory, the proposed arrangement, what the maintainer decided, what was
+changed and the evidence.
 
 Scripts which produced the numbers are in the session scratchpad and are short enough to rewrite;
 the numbers they printed are copied here.

@@ -5,9 +5,10 @@ implementation. Status: Stages 0, 1, 2a, 2b and 3 are complete. PR #1758 was mer
 `reserved_row_toolbar` at `f32770b0`. Stage 4 implementation is underway on
 `stage4-handoffs-integration`, created from that merge. New Stages 5–7 precede release
 qualification, now Stage 8. Stage 4's real-terminal transition gate remains open; see
-[the Stage 4 implementation record](2026-09-12-stage4-implementation.md).
+[the Stage 4 implementation record](2026-09-07-reserved-row-stage-notes/2026-09-12-stage4-implementation.md).
 
-Authority: [design specification, revision 4](2026-09-06-reserved-row-toolbar-design-spec.md),
+Authority:
+[design specification, revision 4](../specs/2026-09-06-reserved-row-toolbar-design-spec.md),
 [Review 2](2026-09-07-reserved-row-spec-review-2.md), and
 [review response](2026-09-07-reserved-row-spec-review-response.md). Revision 2 architecture was
 accepted; the focused revision 3 recovery work was completed with Stage 2b. The design's invariants
@@ -399,8 +400,8 @@ all required release targets pass, and legacy rollback is tested. This plan does
 publishing or promote the default.
 
 **Entry criteria added 2026-12-01** (maintainer's dispositions for Stage 5, in
-[the disposition record](2026-12-01-stage5-dispositions-draft.md)). Stage 8 does not start until
-both are closed, by a fix or by an accepted and documented limit:
+[the disposition record](2026-09-07-reserved-row-stage-notes/2026-12-01-stage5-dispositions-draft.md)).
+Stage 8 does not start until both are closed, by a fix or by an accepted and documented limit:
 
 - **D1, below under "Open defects in reserved rendering":** resizing just after a command line is
   submitted loses the typed line.
@@ -465,10 +466,10 @@ rerun affected evidence before proceeding.
 
 **Update 2026-12-01, Stage 6.** Stage 6 is on `stage6-toolbar-organization`, draft PR #1849 into
 `reserved_row_toolbar` (which is at `dce9e99a`, with `main` through #1848). Its record is
-[the Stage 6 record](2026-12-01-stage6-organization.md): the inventory, the arrangement the
-maintainer chose, the audit, and the evidence. Done on the branch: the nine reserved-only modules
-are in an internal package `cmd2/toolbar/` with their tests in `tests/toolbar/`;
-`cmd2/toolbar_mode.py` keeps only the public enum and the choice of rendering is
+[the Stage 6 record](2026-09-07-reserved-row-stage-notes/2026-12-01-stage6-organization.md): the
+inventory, the arrangement the maintainer chose, the audit, and the evidence. Done on the branch:
+the nine reserved-only modules are in an internal package `cmd2/toolbar/` with their tests in
+`tests/toolbar/`; `cmd2/toolbar_mode.py` keeps only the public enum and the choice of rendering is
 `cmd2/toolbar/selection.py`; five behavior-preserving cleanups. `cmd2/command_toolbar.py` and
 `cmd2/pager.py` did not move, because they are shared with #1745 and #1814; moving
 `command_toolbar.py` waits until nothing but `main` merges into this line. The maintainer decided
@@ -504,48 +505,50 @@ the test harness and not in cmd2. CI is 26 of 26. Windows evidence is no longer 
 2026-11-15 to 17 are on the PR. The gates, the functional driver, the tmux pager check and a Linux
 container run were repeated at `19e6e9df`, and every item the PR leaves open has a disposition; the
 maintainer decided that VT conhost is not a supported target for reserved rendering. Evidence, the
-account of the hang and what is left are in [the Stage 5 record](2026-11-14-stage5-pager-spike.md),
-from "Windows checks after the resize commits" onwards, and the dispositions are in
-[the disposition record](2026-12-01-stage5-dispositions-draft.md). Three checks at `19e6e9df` in
-Windows Terminal and mintty, in both renderings, came back the same day and all pass: the pager
-checklist against the November baseline, Tab completion from 4.4.4 with the toolbar showing, and the
-window title set from another thread. The maintainer then marked the PR ready and answered its five
-review questions: four stand, and the second, a frame which fails part-way through being emitted,
-needed a fix, which is `ae6fcf40` with `2182f598` and `038b5891` for its tests. The head is
-`038b5891` and CI is 26 of 26. Issues #1845, #1846 and #1847 are filed against `main`, and the
-defect which is not on `main` is D1 at the end of this plan. Left before the stage closes: the
-maintainer's look at the three new commits, then merging the PR with a merge commit. Stage 8 has two
-documentation items from the review (what a command must redraw after a resize, and the `SIGWINCH`
-handler where an application ignores that signal); see "The maintainer's review" in the Stage 5
-record. Two items became stated Stage 8 entry criteria (the Windows shrink while a command prints
-fast, and the line lost to a resize just after it is submitted), and Stage 6 takes two decisions
-with it (output from another thread while the pager is open, and whether `AUTO` can tell conhost
-from Windows Terminal). `faulthandler_timeout = 60` is now in `pyproject.toml` and test jobs in CI
-stop after ten minutes, so a test which hangs names itself.
+account of the hang and what is left are in
+[the Stage 5 record](2026-09-07-reserved-row-stage-notes/2026-11-14-stage5-pager-spike.md), from
+"Windows checks after the resize commits" onwards, and the dispositions are in
+[the disposition record](2026-09-07-reserved-row-stage-notes/2026-12-01-stage5-dispositions-draft.md).
+Three checks at `19e6e9df` in Windows Terminal and mintty, in both renderings, came back the same
+day and all pass: the pager checklist against the November baseline, Tab completion from 4.4.4 with
+the toolbar showing, and the window title set from another thread. The maintainer then marked the PR
+ready and answered its five review questions: four stand, and the second, a frame which fails
+part-way through being emitted, needed a fix, which is `ae6fcf40` with `2182f598` and `038b5891` for
+its tests. The head is `038b5891` and CI is 26 of 26. Issues #1845, #1846 and #1847 are filed
+against `main`, and the defect which is not on `main` is D1 at the end of this plan. Left before the
+stage closes: the maintainer's look at the three new commits, then merging the PR with a merge
+commit. Stage 8 has two documentation items from the review (what a command must redraw after a
+resize, and the `SIGWINCH` handler where an application ignores that signal); see "The maintainer's
+review" in the Stage 5 record. Two items became stated Stage 8 entry criteria (the Windows shrink
+while a command prints fast, and the line lost to a resize just after it is submitted), and Stage 6
+takes two decisions with it (output from another thread while the pager is open, and whether `AUTO`
+can tell conhost from Windows Terminal). `faulthandler_timeout = 60` is now in `pyproject.toml` and
+test jobs in CI stop after ten minutes, so a test which hangs names itself.
 
 **Update 2026-11-14.** `stage4-handoffs-integration` is at `16d24282` with `main` (4.4.2) and
 `consolidated_toolbar` (PR #1745, `809a1d55`) merged in through `reserved_row_toolbar` (`32e6cec5`).
 Final evidence was refreshed at that head and is recorded under "Closure evidence" in
-[the Stage 4 implementation record](2026-09-12-stage4-implementation.md): `make check`, `make test`
-(3,804 passed) and `make docs-test` pass, CI is 30/30 on PR #1761, the observer gates pass at 12, 24
-and 40 rows, and the new `functional.py` driver passes in both rendering modes on macOS and Linux.
-The only Stage 4 gate still open is the native Windows Terminal check of the idle-prompt 2 → 3 row
-transition, which `37645b59` was reported to fix. A final review then added three commits (head
-`91463a27`, PR marked ready): the built-in pager not appearing without a refresh timer, an
-unfinished line deleted by the pager, and docs. It also found that in reserved mode the pager never
-enters the alternate screen, which is left open as input to Stage 5; see the record's addendum. That
-evening the Windows check of PR #1745 added four fixes to the legacy proxy's unfinished-line
-handling, merged in through `reserved_row_toolbar` (`56d57f56`), which puts this branch at
-`712f353b`. The native Windows Terminal check of the 2 → 3 row transition then passed (results on PR
-#1761), which closed the last Stage 4 gate, and the PR was merged into `reserved_row_toolbar` as
-`54c3366f`. **Stage 4 is complete. Stage 5, the embedded-pager spike, was started the same night**
-on `stage5-pager-investigation`: its macOS and Linux measurements and a draft recommendation (keep
-and repair) are in [the Stage 5 record](2026-11-14-stage5-pager-spike.md). On 2026-11-15 the
-maintainer accepted that disposition; the pager was split out of #1745 into #1814 (stacked on it,
-with the fix for its slow start), `reserved_row_toolbar` now merges `builtin_pager` and must never
-merge `consolidated_toolbar` directly, and the alternate-screen fix is on the Stage 5 branch.
-Windows evidence for the stage is still open. It started with the alternate-screen defect described
-in the Stage 4 record's addenda. PR #1745 is in review for `main`; see
+[the Stage 4 implementation record](2026-09-07-reserved-row-stage-notes/2026-09-12-stage4-implementation.md):
+`make check`, `make test` (3,804 passed) and `make docs-test` pass, CI is 30/30 on PR #1761, the
+observer gates pass at 12, 24 and 40 rows, and the new `functional.py` driver passes in both
+rendering modes on macOS and Linux. The only Stage 4 gate still open is the native Windows Terminal
+check of the idle-prompt 2 → 3 row transition, which `37645b59` was reported to fix. A final review
+then added three commits (head `91463a27`, PR marked ready): the built-in pager not appearing
+without a refresh timer, an unfinished line deleted by the pager, and docs. It also found that in
+reserved mode the pager never enters the alternate screen, which is left open as input to Stage 5;
+see the record's addendum. That evening the Windows check of PR #1745 added four fixes to the legacy
+proxy's unfinished-line handling, merged in through `reserved_row_toolbar` (`56d57f56`), which puts
+this branch at `712f353b`. The native Windows Terminal check of the 2 → 3 row transition then passed
+(results on PR #1761), which closed the last Stage 4 gate, and the PR was merged into
+`reserved_row_toolbar` as `54c3366f`. **Stage 4 is complete. Stage 5, the embedded-pager spike, was
+started the same night** on `stage5-pager-investigation`: its macOS and Linux measurements and a
+draft recommendation (keep and repair) are in
+[the Stage 5 record](2026-09-07-reserved-row-stage-notes/2026-11-14-stage5-pager-spike.md). On
+2026-11-15 the maintainer accepted that disposition; the pager was split out of #1745 into #1814
+(stacked on it, with the fix for its slow start), `reserved_row_toolbar` now merges `builtin_pager`
+and must never merge `consolidated_toolbar` directly, and the alternate-screen fix is on the Stage 5
+branch. Windows evidence for the stage is still open. It started with the alternate-screen defect
+described in the Stage 4 record's addenda. PR #1745 is in review for `main`; see
 [the wrap-up plan](2026-11-14-toolbar-wrap-up-plan.md). The paragraphs below are the handoff as
 written on 2026-09-12 and are kept for the record.
 
@@ -562,10 +565,11 @@ painting; 4 rows recovers. That defect, final review/CI and refreshing final evi
 open. Do not infer exact Mac three-row qualification from visually counted rows or mark Windows
 fixed from pyte results.
 
-See [the Stage 4 implementation record](2026-09-12-stage4-implementation.md) for initial
-implementation details and captures; its initial status/counts predate the latest fixes and manual
-results above. Refresh that record as part of Stage 4 closure. After Stage 4 closes, execute the
-pager spike (5), organization/simplification (6), 0–3-line implementation (7), and final
+See
+[the Stage 4 implementation record](2026-09-07-reserved-row-stage-notes/2026-09-12-stage4-implementation.md)
+for initial implementation details and captures; its initial status/counts predate the latest fixes
+and manual results above. Refresh that record as part of Stage 4 closure. After Stage 4 closes,
+execute the pager spike (5), organization/simplification (6), 0–3-line implementation (7), and final
 qualification (8) in that order. The current one-row implementation remains the baseline until Stage
 7; default promotion stays separate. Historical one-row captures do not qualify the later multiline
 code.

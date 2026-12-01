@@ -1052,5 +1052,5 @@ primitive qualification, and release qualification remain separate decisions. No
 implementation or test-run success is claimed by this revision.
 
 Revision 3 implementation sequencing is detailed in
-[the implementation plan](2026-09-07-reserved-row-implementation-plan.md). The plan does not close
-Stage 1 or authorize a release.
+[the implementation plan](../plans/2026-09-07-reserved-row-implementation-plan.md). The plan does
+not close Stage 1 or authorize a release.
