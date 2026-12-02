@@ -10,6 +10,9 @@
   checked (an argument's `help` cannot be a Rich renderable) and one addition to this design (a way
   to leave commands out of the description).
 - **Repository:** `python-cmd2/cmd2`, work based on `main`.
+- **Clarification, 2026-12-02:** sections 6.3 and 6.5 distinguish Ctrl-C during startup from Ctrl-C
+  inside the running cmd2 loop, and define how a stop request, worker completion and a join timeout
+  affect the reported state.
 
 ## 1. Intent
 
@@ -438,8 +441,7 @@ calling `super()`:
             return super().onecmd_plus_hooks(line, *args, **kwargs)
         finally:
             self._depth -= 1
-            with self.sigint_protection:
-                self._rebuild()  # never raises; does nothing unless the depth is zero
+            self._rebuild()  # checks depth and holds sigint_protection while building
     ```
 
     Every command goes through this method: one typed at the prompt, each startup command, each line
@@ -478,10 +480,10 @@ knowledge of what the line was.
 
 **What each moment has to get right**
 
-- _A rebuild never raises, and is not interrupted by `Ctrl-C`._ It catches its own failures (below),
-  and it runs inside `self.sigint_protection`. This matters for moment 3 most: cmd2 protects its own
-  hooks from `Ctrl-C`, but code in an override's `finally` is outside that, and a
-  `KeyboardInterrupt` raised there would leave `_cmdloop()` and end the application.
+- _Every rebuild handles build errors and holds `self.sigint_protection` while it builds._ Once cmd2
+  has installed its SIGINT handler, this protects both prompt and post-command rebuilds. The initial
+  build precedes that handler. An early Ctrl-C can therefore leave startup with `KeyboardInterrupt`;
+  the serving part cleans up any resources it acquired (6.5).
 - _The override passes every argument through unchanged_ and returns what `super()` returns. The
   pyscript bridge calls it with `py_bridge_call=True`.
 - _A blank line or a syntax error at the prompt is an outermost call like any other_ and rebuilds.
@@ -592,16 +594,18 @@ def cmdloop(self, intro=""):
   finds things: no socket yet, a listening socket and no worker, a worker which ended before it
   served, a worker which never started serving, a server which is serving. An application which does
   not use `cmdloop()` calls the two itself.
-- `_start()` never raises and never ends the application. Whatever goes wrong (the SDK cannot be
-  imported, the port is in use, the server does not start in time) is one warning on the main thread
-  which says what and names the port, and the application runs without a server.
+- An ordinary start failure (the SDK cannot be imported, the port is in use, the server does not
+  start in time) produces one main-thread warning naming the port, and the application runs without
+  a server. An early Ctrl-C propagates after cleanup, including when the application calls
+  `_start()` directly. Defer SIGINT while acquiring and recording a resource so cleanup can
+  distinguish a failed launch from a worker which actually started.
 
 **One run of the server is one object.** Everything a run owns is made by `_start()` and kept
-together: the listening socket, the `uvicorn.Server`, the worker thread, the cancelled mark, the
-record of how the worker ended, and its hold on the logging (below). The worker is given that object
-and touches nothing else. This is what lets a worker outlive its command loop without harm:
-`cmdloop()` called a second time on the same application, or another application started in the same
-interpreter, makes a new run, and the old worker, whenever it ends, finishes with its own.
+together: the listening socket, the `uvicorn.Server`, the worker thread, the stop and abandonment
+marks, the record of how the worker ended, and its hold on the logging (below). The worker is given
+that object and touches nothing else. This is what lets a worker outlive its command loop without
+harm: `cmdloop()` called a second time on the same application, or another application started in
+the same interpreter, makes a new run, and the old worker, whenever it ends, finishes with its own.
 
 **The socket.** Made on the main thread with `socket.create_server(("127.0.0.1", port))`, before the
 worker starts, and handed to `uvicorn` already bound and listening.
@@ -646,8 +650,11 @@ ends first or the time runs out, that is a failure to start.
 **Stopping a run.** `_stop()`, whether at the end of the loop or after a failure to start, does this
 to the run, skipping what does not apply:
 
-1. marks it cancelled and sets `should_exit`
-2. joins the worker for a bounded time
+1. records the stop request, withdraws the URL immediately, and sets `should_exit`
+2. joins the worker for a bounded time outside the run's lock. After a timeout it marks a live
+   worker abandoned only if the worker has yet to publish its outcome. That decision and the
+   worker's publication of its outcome and detail use the same lock. A completed outcome remains
+   final even if the worker is still releasing its logging hold
 3. closes the listening socket, so that nothing is listening and the port can be bound again at
    once, whether the worker has ended or not
 4. releases the run's hold on the logging if the worker has ended; otherwise leaves that to the
@@ -671,11 +678,16 @@ records at all, it shows them apart from the run's state, under a heading which 
 every MCP server this process has run, each with its time and the name of the thread which logged
 it.
 
+A run serves only while its worker is alive, Uvicorn has started, its outcome is pending and no stop
+was requested. Uvicorn can keep `started` set during lifespan shutdown after closing the listener.
+The same application can start a replacement on the released port while the old worker finishes. If
+a worker fails after a successful start, status reports its recorded failure detail.
+
 **What the threads share.** The reference to the latest snapshot; and the run, which is the
-`uvicorn.Server` (for `should_exit` and `started`), the listening socket, the cancelled mark, the
-record of how the worker ended, and the hold on the logging. Tools are plain functions which read
-the snapshot and nothing else. The server's threads never print and never call a `cmd2` output
-method.
+`uvicorn.Server` (for `should_exit` and `started`), the listening socket, the stop and abandonment
+marks, the record of how the worker ended, and the hold on the logging. Tools are plain functions
+which read the snapshot and nothing else. The server's threads never print and never call a `cmd2`
+output method.
 
 **Logging.** Nothing the server logs may reach the terminal through anything the serving part or the
 root logger set up, and the application's own logging must work as it did and be exactly as it was

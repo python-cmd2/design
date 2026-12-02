@@ -22,9 +22,7 @@ demonstrates it.
 Section numbers below (6.3, 6.5 and so on) are that document's. Read it before starting: this plan
 gives the names, the order and the tests, and the spec gives the reasons.
 
-**Status:** written 2026-12-01 from the spec as approved and reviewed, and revised the same day
-after a review of this plan (see "Revised after review"). The maintainer chose subagent-driven
-execution. Nothing is built.
+**Execution:** the maintainer chose subagent-driven execution. The plan was begun on 2026-12-01.
 
 ## Global Constraints
 
@@ -131,15 +129,12 @@ banner, and nothing in a part refers to a part below it.
   `cmdloop()` calls them itself (6.5).
 - **Timeouts:** 5 seconds to start serving, 3 seconds to join the worker, 2 seconds for `uvicorn`'s
   graceful shutdown. Each is a class attribute, so a test can shorten it.
-- **A run keeps two marks where the spec has one "cancelled mark".** `stop_requested` is set by
-  every `mcp_stop()`. `abandoned` is set only when the main thread gave up on a worker which was
-  still alive, and it alone makes the worker record that it was cancelled. With one mark, a run
-  which was stopped in the ordinary way would be reported as cancelled.
-- **`Ctrl-C` before cmd2 has installed its handler is not caught.** The first description is built
-  before `Cmd.cmdloop()` installs its signal handler, so `sigint_protection` has no effect there and
-  Python raises `KeyboardInterrupt`. Neither the rebuild nor `mcp_start()` catches it: it leaves
-  `cmdloop()` through the `finally`, which stops whatever was started, as an interrupt during the
-  application's own `__init__` would end it.
+- **Stopping and abandonment.** A stop request immediately withdraws the URL. If the join times out,
+  the run's lock decides whether the worker has already recorded its outcome or must record
+  cancellation when it finishes. Each new start owns a separate run.
+- **Ctrl-C during startup.** The first rebuild precedes cmd2's signal handler. An early
+  `KeyboardInterrupt` propagates after any acquired resources have been accounted for. Task 7 defers
+  delivery across the short steps that transfer ownership, including thread launch.
 - **Letting go of the logging without a race:** a run's release is one method which a lock and a
   flag make happen once. The worker always calls it as its last act. `mcp_stop()` calls it only when
   the worker has ended or was never started.
@@ -187,25 +182,6 @@ Run against cmd2 at `c76a5014` on 2026-12-01, on macOS with Python 3.15.2.
   `add_to_history=False` is accepted and adds nothing to the history.
 - **`@with_annotated` gives a `str` parameter no `type`** and an `int` parameter `int`.
 - **`pytest-repeat` is not installed,** so a test is repeated with a shell loop (Task 8).
-
-## Revised after review
-
-A reviewer read this plan against the spec and cmd2 at `c76a5014` on 2026-12-01. Every finding was
-checked and held, and each changed the plan:
-
-| Finding                                                                                                             | What changed                                                                                                                                                                 | Where          |
-| ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| A default which is a list or a dictionary was kept as the parser's own object, so a published snapshot could change | A default is a copy made of plain data, with every string in it made plain, and a test changes the parser's default afterwards                                               | Task 2         |
-| `mcp_stop()` marked every run cancelled, so a run which was stopped in the ordinary way could not record "stopped"  | A run has two marks: `stop_requested`, and `abandoned` for a worker the main thread gave up on. Only the second makes the outcome "cancelled"                                | Task 7         |
-| A start which fails part of the way was not specified                                                               | The run is recorded before anything else is done, every failure after that goes through `mcp_stop()`, and tests fail the start at each step                                  | Task 7         |
-| Only the rebuild after a command was protected from `Ctrl-C`                                                        | `_mcp_rebuild()` holds `sigint_protection` itself, so all three moments have it, and a `KeyboardInterrupt` before cmd2 has its handler is specified and tested               | Tasks 5 and 7  |
-| After a build which failed, the status showed the last good description with no sign that it was stale              | The mixin keeps the latest whole-build failure in `mcp_build_error`, `mcp status` shows it, and a test goes from success to failure and back                                 | Tasks 5 and 7  |
-| The test client ran inside the application's process, so its own logging was measured as the server's               | `ask()` runs the client in a process of its own, which also gives it a deadline which works                                                                                  | Tasks 7 and 8  |
-| A test which holds a worker could leave it holding the logging for the next test                                    | A fixture releases and joins the held worker whatever the test did                                                                                                           | Task 8         |
-| The status test compared against a description one generation later than the one the command saw                    | The expected lines are taken before the command runs                                                                                                                         | Task 9         |
-| `sys.modules["mcp"] = None` does not hide the SDK once its submodules are loaded                                    | The tests of a missing SDK run in a fresh interpreter. `test_main_switches` is three tests, of which one needs the SDK. In the CI job a missing SDK fails and is not skipped | Tasks 7, 9, 10 |
-| Two commands could not do what they were for                                                                        | The search for the private name leaves `tests/` out, and the twenty-run loop exits with the failure                                                                          | Tasks 1 and 8  |
-| A test selector held a truncated word, which failed the spelling check                                              | The selector is gone: the step runs the whole file                                                                                                                           | Task 5         |
 
 ## Open verification carried from the spec
 
@@ -329,9 +305,9 @@ fails on its assertion.
 
 Run: `uv run pytest tests/test_categories.py --no-cov`
 
-Expected: all pass. Then `grep -rn "_get_command_category" cmd2 docs examples` prints nothing.
-(`tests/` is left out of the search: the fourth test above names the private name, to say that it is
-gone.)
+Expected: all pass. Then `git grep -n _get_command_category -- cmd2 docs examples` prints nothing
+and exits 1. (`tests/` is left out of the search: the fourth test above names the private name, to
+say that it is gone.)
 
 - [ ] **Step 5: Document it.** In `docs/features/help.md`, at the end of "Categorizing Commands"
       (after the three ways of setting a category), add two sentences: that
@@ -527,6 +503,11 @@ def test_argument_default_is_a_copy_which_later_changes_do_not_reach() -> None:
     assert_plain(argument)
 
 
+@pytest.mark.parametrize("value", [float("inf"), float("-inf"), float("nan"), {"limits": [float("inf")]}])
+def test_argument_nonfinite_default_uses_plain_repr(value: Any) -> None:
+    assert _argument("--limit", default=value).default == repr(value)
+
+
 def test_argument_choices_are_strings() -> None:
     assert _argument("--env", choices=["dev", "staging", "prod"]).choices == ("dev", "staging", "prod")
     assert _argument("--count", type=int, choices=[1, 2]).choices == ("1", "2")
@@ -584,11 +565,11 @@ The rules which the signature and the tests do not settle:
   range comes from `action.get_nargs_range()`, with `cmd2.constants.INFINITY` as `None`;
   `argparse.REMAINDER` is 0 up with `takes_rest_of_line`; an action whose `nargs` is 0 takes none.
 - `required`: for an option, `action.required`; for a positional, `min_values >= 1`.
-- `default`: `None` when the default is `None` or `argparse.SUPPRESS`. When `json.dumps()` accepts
-  it, a **copy** made of plain data (`json.loads(json.dumps(value))` gives one), with every string
-  in it, keys included, through `plain_text()`. Otherwise its `repr()`, through `plain_text()`. The
-  parser's own object is never kept: a published snapshot must not change when the application
-  changes a list it gave as a default.
+- `default`: use `None` for `None` or `argparse.SUPPRESS`. Otherwise copy the value with
+  `json.loads(json.dumps(value, allow_nan=False))` and pass every string, including dictionary keys,
+  through `plain_text()`. On `TypeError` or `ValueError`, use `plain_text(repr(value))` for the
+  whole default. This also covers NaN and either infinity inside a container. The SDK can serialize
+  those floats as JSON null, which would tell a client the argument has no default.
 - `choices`: each through `str()` and then `plain_text()`.
 - `type`: the callable's `__name__` when it has one, else its `repr()`.
 - `repeatable`: the four action classes which `cmd2/argparse_completer.py` treats as repeatable.
@@ -1141,9 +1122,9 @@ class McpServerMixin:
     def cmdloop(self, intro: RenderableType = "") -> int: ...
     def pre_prompt(self) -> None: ...
     def onecmd_plus_hooks(self, line: str, *args: Any, **kwargs: Any) -> bool: ...
-    def mcp_start(self) -> None: ...  # never raises; safe to call when already started
-    def mcp_stop(self) -> None: ...  # never raises; idempotent
-    def _mcp_rebuild(self) -> None: ...  # never raises; does nothing unless _mcp_depth is 0
+    def mcp_start(self) -> None: ...  # reports startup errors; an early Ctrl-C propagates after cleanup
+    def mcp_stop(self) -> None: ...  # idempotent cleanup
+    def _mcp_rebuild(self) -> None: ...  # reports build errors; runs only at depth zero
     def _mcp_build(self) -> Snapshot: ...  # build_snapshot(self, next generation); a seam for tests
 ```
 
@@ -1401,7 +1382,7 @@ class PromptApp(RebuildApp):
 | `test_nothing_is_published_at_a_continuation_prompt` (pipe; skipped on Windows)                | A command `outer` which enables `gated`, runs `self.onecmd_plus_hooks("multi one")` (which needs a second line: `two;` is on the pipe), and disables `gated` again. The pipe holds `outer`, the continuation line, and `quit` | Every entry of `at_prompts` made between the start and the end of `outer` has a depth above 0 and the generation from before `outer`; the snapshot after `outer` does not list `gated`; no entry anywhere lists `gated`; the top-level prompts before and after each raised the generation |
 | `test_a_multiline_command_at_the_top_level_publishes_at_its_end` (pipe; skipped on Windows)    | `multi one`, `two`, `three;`, `quit` on the pipe                                                                                                                                                                              | One rise at the top-level prompt before it, none at its two continuation prompts, one when it ends                                                                                                                                                                                         |
 | `test_preloop_which_disables_a_command_is_seen_when_input_is_not_a_terminal`                   | The `preloop()` application, with input which is not a terminal (`app.stdin` replaced, as the tests near `app.stdin = custom_stdin` in `tests/test_cmd2.py` do), running `help -v` then `quit`                                | `pre_prompt()` was never called; the snapshot after the first command does not list `help`                                                                                                                                                                                                 |
-| `test_an_exception_which_escapes_the_loop_still_stops_once`                                    | An application whose `preloop()` raises `RuntimeError`; `cmdloop()` inside `pytest.raises`                                                                                                                                    | `starts == 1` and `stops == 1`; `_mcp_in_cmdloop` is false; `mcp_stop()` again raises nothing; on a fresh application `mcp_stop()` with no start raises nothing                                                                                                                            |
+| `test_an_exception_which_escapes_the_loop_still_stops_once`                                    | An application whose `preloop()` raises `RuntimeError`; run this case in a subprocess because cmd2 installs process signal handlers before calling `preloop()`                                                                | `starts == 1` and `stops == 1`; `_mcp_in_cmdloop` is false; `mcp_stop()` again raises nothing; on a fresh application `mcp_stop()` with no start raises nothing                                                                                                                            |
 | `test_only_the_outermost_cmdloop_starts_and_stops`                                             | A command `inner` which calls `self.cmdloop()`; input which is not a terminal: `inner`, `load`, `quit` (ends the inner loop), `quit`                                                                                          | `starts == 1` and `stops == 1`; `_mcp_in_cmdloop` was still true after the inner loop returned (record it in the command); `extra` is listed once `inner` has ended                                                                                                                        |
 | `test_cmdloop_twice_starts_and_stops_twice`                                                    | `cmdloop()` run twice on one application, input not a terminal, `quit` each time                                                                                                                                              | `starts == 2` and `stops == 2`                                                                                                                                                                                                                                                             |
 | `test_a_reader_always_sees_a_whole_snapshot` (Review Focus 4)                                  | A thread calls `ex.answer_list_commands(app.mcp_snapshot)` in a loop while the main thread runs `load` and `unload` 100 times each                                                                                            | In every answer, `extra` is listed if and only if the answer's generation is one which followed a `load` (record generation to state on the main thread after each command); the thread raised nothing                                                                                     |
@@ -1442,12 +1423,8 @@ def onecmd_plus_hooks(self, line: str, *args: Any, **kwargs: Any) -> bool:
         return super().onecmd_plus_hooks(line, *args, **kwargs)
     finally:
         self._mcp_depth -= 1
-        self._mcp_rebuild()  # never raises; does nothing unless the depth is zero
+        self._mcp_rebuild()  # returns immediately when a command is still in progress
 ```
-
-The spec's override holds `self.sigint_protection` round the call in that `finally`. Here the
-protection is inside `_mcp_rebuild()`, so that the rebuild before a prompt and the first one have it
-as well.
 
 - `_mcp_rebuild()` returns at once unless `_mcp_depth == 0`. Everything else it does is inside
   `with self.sigint_protection:`. It calls `_mcp_build()` inside a `try` which catches `Exception`
@@ -1666,12 +1643,12 @@ class _Run:
     server: Any  # the uvicorn.Server, or None
     worker: threading.Thread | None  # daemon, named f"mcp-server-{number}"
     stop_requested: bool  # mcp_stop() was called for it
-    abandoned: bool  # the main thread gave up on its worker while the worker was still alive
+    abandoned: bool  # the join timed out before the worker recorded its outcome
     outcome: str | None  # "stopped", "failed" or "cancelled", set by the worker when it ends
     detail: str | None  # the error it ended with, as text
     problem: str | None  # why this run is not serving, for the person
 
-    def serving(self) -> bool: ...  # the worker is alive and the server has started
+    def serving(self) -> bool: ...  # no stop request or outcome, worker alive, server started
     def release_logging(self) -> None: ...  # once, whoever calls it and however often
 
 
@@ -1821,6 +1798,26 @@ def test_tools_return_what_the_snapshot_holds(serving) -> None:
     assert tables["structured"] == as_json(ex.answer_tables(serving.mcp_snapshot))
 
 
+def test_describe_command_preserves_a_nonfinite_default_over_mcp(sdk) -> None:
+    class LimitApp(RebuildApp):
+        limit_parser = cmd2.Cmd2ArgumentParser()
+        limit_parser.add_argument("--limit", type=float, default=float("inf"))
+
+        @cmd2.with_argparser(limit_parser)
+        def do_budget(self, args: argparse.Namespace) -> None:
+            """Show the limit."""
+
+    app = LimitApp(mcp_port=0)
+    try:
+        app.mcp_start()
+        result = ask(app.mcp_url, "describe_command", {"command": "budget"})
+        assert result["is_error"] is False
+        [argument] = result["structured"]["description"]["arguments"]
+        assert (argument["name"], argument["default"]) == ("limit", "inf")
+    finally:
+        app.mcp_stop()
+
+
 def test_describing_an_unknown_command_is_a_tool_error_which_names_what_exists(serving) -> None:
     result = ask(serving.mcp_url, "describe_command", {"command": "nonesuch"})
     assert result["is_error"] is True
@@ -1892,14 +1889,13 @@ rows below, "a probe" is a call of `ask()`, and its answer is the `"structured"`
 | `test_a_port_which_is_not_a_port_...`                                                               | `RebuildApp(mcp_port=70000)`, and `-1`; `mcp_start()`                                                                                                                                                                                                                                                                                                                                                     | No exception; `mcp_url` is `None`; one warning containing the number; `logging_state()` is as before                                                                                                                                                                                                                                                                                                                                                                                            |
 | `test_without_the_sdk_...`                                                                          | `run_without_sdk()` with code which defines `class App(ex.McpServerMixin, cmd2.Cmd)`, takes the handlers, level and `propagate` of the root logger, `uvicorn` and `mcp`, calls `App(mcp_port=0, allow_cli_args=False).mcp_start()`, and prints as JSON the URL, the number of commands in the snapshot, the first status line, and whether the logging is as it was. No `sdk` fixture: it runs everywhere | The process exits with 0; the URL is `None`; the snapshot has commands; `MCP server not started` is in its standard error exactly once, with `--group examples`; the status line starts `No MCP server`; the logging is as it was                                                                                                                                                                                                                                                               |
 | `test_a_start_which_fails_part_of_the_way_...`                                                      | Parametrized over the step which raises `RuntimeError("part way")`: `_mcp_asgi_app()`; `uvicorn.Server` (replaced in the `uvicorn` module); and `threading.Thread.start`, replaced by one which raises only for a thread whose name starts `mcp-server-`. `RebuildApp(mcp_port=0).mcp_start()`                                                                                                            | No exception; exactly one warning, which holds `part way`; `can_bind()` of the run's port at once; `ex._shared_logging.holds == 0` and `logging_state()` is as before, at once and not after a wait; `mcp_url` is `None`; the first line of `mcp_status()` starts `No MCP server` and holds `part way`; the run's `worker` is `None`                                                                                                                                                            |
-| `test_ctrl_c_part_of_the_way_through_a_start_...`                                                   | `_mcp_asgi_app()` raises `KeyboardInterrupt`, which is after the socket is bound and the logging is held; `cmdloop()` inside `pytest.raises(KeyboardInterrupt)`                                                                                                                                                                                                                                           | `stops == 1`; `can_bind()` of the run's port; `ex._shared_logging.holds == 0`; `logging_state()` is as before                                                                                                                                                                                                                                                                                                                                                                                   |
+| `test_ctrl_c_part_of_the_way_through_a_start_...`                                                   | `_mcp_asgi_app()` raises `KeyboardInterrupt`, which is after the socket is bound and the logging is held; `cmdloop()` inside `pytest.raises(KeyboardInterrupt)`                                                                                                                                                                                                                                           | The interrupt reaches the caller; cleanup from the start and the outer loop releases the hold just once; `can_bind()` of the run's port; `ex._shared_logging.holds == 0`; `logging_state()` is as before                                                                                                                                                                                                                                                                                        |
 | `test_nothing_is_published_at_a_continuation_prompt_as_a_client_sees_it` (pipe; skipped on Windows) | Task 5's continuation-prompt test, with an override of `pre_prompt()` which stores `ask(self.mcp_url, "list_commands")["structured"]`                                                                                                                                                                                                                                                                     | The answer taken at the continuation prompt has the generation from before `outer` and does not hold `gated`; the one at the prompt after `outer` has a later generation and does not hold `gated` either                                                                                                                                                                                                                                                                                       |
 | `test_status_lines`                                                                                 | `mcp_status()` while serving; again after `_mcp_build` is replaced by one which raises `RuntimeError("a defect")` and a command is run; again after the real one is put back and a command is run; and again after `mcp_stop()`                                                                                                                                                                           | While serving, the first line is `Serving http://127.0.0.1:<port>/mcp` and another line starts `Description <generation>, built ` and ends `<n> commands in <m> categories`. After the failed build there is also a line which starts `The description is out of date` and holds `a defect`, the generation shown is unchanged, and the first line is still `Serving ...`. After the build which succeeded that line is gone. After the stop, the first line is `No MCP server: it was stopped` |
 
 - [ ] **Step 4: Run them to see them fail**
 
-Run:
-`uv run --group examples pytest tests/test_example_mcp_server.py -k "serv or tool or port or sdk or origin or status or continuation" --no-cov`
+Run: `uv run --group examples pytest tests/test_example_mcp_server.py --no-cov`.
 
 Expected: FAIL, the first with `AssertionError` from the `serving` fixture, because `mcp_url` is
 `None`.
@@ -1909,13 +1905,16 @@ Expected: FAIL, the first with `AssertionError` from the `serving` fixture, beca
 
 `mcp_start()` never raises an `Exception`. In this order:
 
-1. `self._mcp_rebuild()`. If `self.mcp_port is None`, or the current run is serving, return.
+1. `self._mcp_rebuild()`. If `self.mcp_port is None`, or the current run is serving, return. Clean
+   up a previous inactive run before replacing it. A run whose stop was already requested can be
+   replaced while its worker finishes. That worker uses only its old run.
 2. **Record the attempt before anything can fail:** make the `_Run` (the next number, the port asked
    for, no socket, no server, no worker) and assign it to `self._mcp_run`. From here on, whatever
    goes wrong, the status has a run to report and `mcp_stop()` has a run to undo.
-3. Everything below is inside one `try`. Its `except Exception as error` sets `run.problem` (the
-   text below), calls `self.mcp_stop()`, and warns. It does not catch `KeyboardInterrupt`: that
-   leaves through `cmdloop()`'s `finally`, whose `mcp_stop()` undoes the same things.
+3. Everything below is inside one `try`. On `Exception`, set `run.problem` (the text below), call
+   `self.mcp_stop()`, and warn. On `KeyboardInterrupt`, clean up the recorded attempt and re-raise.
+   This also covers an application which calls `mcp_start()` directly. The outer loop's subsequent
+   stop is idempotent.
 4. Import `uvicorn`, `mcp.server.MCPServer`, `mcp.types.ToolAnnotations` and
    `mcp.server.mcpserver.exceptions.ToolError`, here and not at the top of the file. For an
    `ImportError` the reason says how to install: `uv sync --group examples`.
@@ -1926,46 +1925,63 @@ Expected: FAIL, the first with `AssertionError` from the `serving` fixture, beca
 7. `app = self._mcp_asgi_app()`;
    `uvicorn.Config(app, log_config=None, timeout_graceful_shutdown=self.MCP_SHUTDOWN_TIMEOUT)`;
    `run.server = uvicorn.Server(config)`.
-8. Make the worker, a daemon thread named `mcp-server-<number>`, and start it. **Assign it to
-   `run.worker` only after `start()` has returned,** so that a thread which could not be started is
-   never joined.
+8. Make the daemon thread named `mcp-server-<number>`. On the main thread, defer SIGINT across
+   **both** `worker.start()` and `run.worker = worker`. If launch raises before creating a thread,
+   leave the field empty. If Ctrl-C arrives during launch, complete the assignment before delivering
+   it. A worker which starts and exits immediately is still recorded and can be joined.
 9. Wait until `run.server.started`, or the worker has ended, or `MCP_START_TIMEOUT` has passed,
    polling every few hundredths of a second. If the run is not serving, raise, with the reason: the
    worker's `detail` if it has ended, else that the server did not start within the timeout.
 
-**The worker's target** is a method of the mixin which is given the run. It calls
-`run.server.run(sockets=[run.sock])`, catches `BaseException` (so `SystemExit` too), records
-`detail` and then `outcome`, and in a `finally` calls `run.release_logging()`. It never prints, and
-touches nothing but its run. The outcome is:
+**Deferring SIGINT.** Use a main-thread context manager for the short ownership transfers in steps
+5, 6 and 8. Save the current SIGINT handler. If callable, temporarily replace it with one that
+records the first pending interrupt, restore the saved handler in a `finally`, then invoke it with
+the saved signal and frame if an interrupt arrived. Preserve `SIG_IGN` and `SIG_DFL` as installed.
+Keep imports, server construction, the wait for readiness and joins outside these sections.
+`sigint_protection` alone cannot protect the first launch because cmd2 installs its handler later.
+
+**The worker's target** calls `run.server.run(sockets=[run.sock])` and catches `BaseException`,
+including `SystemExit`. Once that call ends, take the run's lock and publish `detail` and `outcome`
+together. This is the completion decision used by the timed join below. Record:
 
 - `"cancelled"` if `run.abandoned` is set when it ends, whatever was raised, with the error kept in
   `detail`
-- else `"failed"` if anything was raised
+- else `"failed"` if anything was raised or the server returned before starting (give the reason in
+  `detail`)
 - else `"stopped"`
+
+Drop the lock and call `run.release_logging()` in a `finally` as the worker's last act. Recording
+completion and releasing logging have different purposes. A worker can pause between them.
 
 **The warning,** once for each failed start, through `self.pwarning()`:
 `MCP server not started on port <port>: <why>. Continuing without it.` The same text is the run's
 `problem`.
 
-**`mcp_stop()`** undoes exactly what the current run got done, in whatever state it finds it, and
-never raises. With no run, or one it has already stopped, it does nothing. Otherwise:
+**`mcp_stop()`** undoes what the current run acquired. With no run, or after a completed stop, it
+returns. Otherwise use a `finally` around the join so an interrupt during the wait still reaches the
+socket and logging cleanup:
 
-1. `run.stop_requested = True`, and `run.server.should_exit = True` if there is a server.
-2. If there is a worker, join it for `MCP_STOP_TIMEOUT`. **If it is still alive after that, set
-   `run.abandoned = True`.** This is the one place a run is given up on, whether it was slow to
-   start or slow to stop.
+1. Set `run.stop_requested` under the run's lock. From that moment `run.serving()` is false and
+   `mcp_url` returns `None`, even if Uvicorn still has `started=True`. Set the server's
+   `should_exit` if there is a server.
+2. Join a launched worker for `MCP_STOP_TIMEOUT` outside the lock. In the cleanup after that wait,
+   take the same run lock the worker uses to publish its outcome. If the worker is still alive **and
+   its outcome is still pending**, set `abandoned`. If completion won the lock first, keep the
+   outcome it published. If abandonment won first, only the worker publishes the eventual
+   `"cancelled"` outcome. Read these fields together under that lock for status. Never hold it
+   across a join.
 3. Close the socket, if there is one, whatever the worker is doing.
 4. If there is no worker, or it has ended: `run.release_logging()`. Otherwise leave that to the
    worker, which calls it as its last act.
 
-| The state `mcp_stop()` finds                                                               | What there is to undo                                                                 |
-| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
-| The run is recorded and nothing else (the import failed)                                   | Nothing                                                                               |
-| The logging is held, no socket (the bind failed)                                           | The hold on the logging                                                               |
-| A socket, no server or no worker (construction failed, or the thread could not be started) | The socket and the hold                                                               |
-| A worker which ended before it served                                                      | The socket, which `uvicorn` never took, and the hold if the worker has not let go     |
-| A worker which is alive and not serving                                                    | It is abandoned; the socket is closed; the worker lets go of the logging when it ends |
-| A server which is serving                                                                  | It is asked to stop and joined; the socket is closed; the hold is let go              |
+| The state `mcp_stop()` finds                                                               | What there is to undo                                                             |
+| ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| The run is recorded and nothing else (the import failed)                                   | Nothing                                                                           |
+| The logging is held, no socket (the bind failed)                                           | The hold on the logging                                                           |
+| A socket, no server or no worker (construction failed, or the thread could not be started) | The socket and the hold                                                           |
+| A worker which ended before it served                                                      | The socket, which `uvicorn` never took, and the hold if the worker has not let go |
+| A worker still alive after the wait                                                        | Abandon if its outcome is pending; close the socket; the worker releases logging  |
+| A server which is serving                                                                  | It is asked to stop and joined; the socket is closed; the hold is let go          |
 
 The run stays in `_mcp_run` after it is stopped, so that `mcp_status()` can say what became of it. A
 new start replaces it.
@@ -1988,9 +2004,11 @@ description may be one command old.
 `mcp_status()` returns lines made from the current run and the mixin's own state, never from log
 records:
 
-- `Serving <url>` when `run.serving()`; else `No MCP server: <why>`, where why is the run's
-  `problem` if it has one, else `it was stopped` (`run.stop_requested`), else `--no-mcp was given`
-  (when `mcp_port` is `None`), else `it has not been started`
+- `Serving <url>` requires a current run with a live worker, a started server, no stop request and a
+  pending outcome. Otherwise return `No MCP server: <why>`. Prefer the recorded startup problem,
+  then a worker failure and its detail, then an explicit stop. For a worker which returned on its
+  own, report its recorded outcome. With no run, report `--no-mcp was given` or
+  `it has not been started` as appropriate.
 - when `run.abandoned`: `The worker of run <number> was cancelled`, and whether it has ended, from
   the worker itself and the `outcome` it recorded
 - `Description <generation>, built <HH:MM:SS>: <n> commands in <m> categories`, and the number of
@@ -2121,6 +2139,41 @@ before changing anything: only a library which the **server** uses is added to `
 (and to `WATCHED` in the tests), and the stage notes say which it was. A logger which the
 application might use for itself is not silenced on the strength of this test.
 
+Exercise these orderings explicitly. Use bounded `threading.Event` waits to establish which
+operation happened first. Release every gate, stop the application and join its workers in a
+`finally`. Keep a reference to the first run when a test replaces it.
+
+- **Ctrl-C at launch.** In a subprocess, wrap the real `Thread.start()` for the named server worker.
+  Call the original, then deliver `signal.raise_signal(signal.SIGINT)` on the main thread before the
+  wrapper returns. Hold the ASGI startup past both waits. After `KeyboardInterrupt` reaches the
+  caller, assert that the original SIGINT handler is restored, the launched worker belongs to the
+  run, the port can be rebound, and that worker still holds the logging. Release it, join it, and
+  check the final outcome and the original logger settings. Run through `cmdloop()` and through a
+  direct `mcp_start()`. Keep Task 7's complementary test where `start()` raises before launching
+  anything. Check handler restoration on that path too.
+- **Abandonment wins.** Start a real server. Hold only its first ASGI lifespan shutdown after
+  Uvicorn closes the listener. Stop it with a short join timeout. While its worker is alive and
+  `server.started` remains true, assert `mcp_url is None`, status reports the stop, and the first
+  run is abandoned with a pending outcome. Set this application's `mcp_port` to the first run's
+  actual port and start it again. A client gets a reply on the same port both before and after the
+  old worker is released. The old outcome becomes `"cancelled"`, the new run keeps its logging hold,
+  and stopping it restores the original settings.
+- **Completion wins.** Gate the worker just as it enters `release_logging()`, after publishing its
+  ordinary `"stopped"` outcome and before taking the logging lock. Let the main thread's join expire
+  there. The worker is alive, its hold remains, and `abandoned` stays false. Release it and assert
+  that the outcome is unchanged and logging was restored exactly once.
+- **Failure after readiness.** Gate Uvicorn's main loop, let `mcp_start()` return, then make that
+  worker raise `RuntimeError("after startup")`. Join it before reading status. The URL is absent,
+  the outcome is `"failed"`, and the first status line includes the recorded reason. A subsequent
+  start cleans up the old listener and serves on the same port.
+
+**Probe results, 2026-12-02.** On macOS 27.2.1 arm64, a standalone probe on Python 3.11.18 and
+3.15.2 with MCP 2.3.0 and Uvicorn 0.55.0 exercised the launch handoff, both timeout orderings and a
+worker failure after readiness. A replacement on the same port answered an MCP call before and after
+the first worker finished. MCP also returned the expected strings for NaN, both infinities and a
+nested infinite default. These runs exercised the proposed rules in isolation. The tests above still
+need to exercise the mixin on its supported platforms.
+
 Then the logging, as one parametrized test over three starting states and three ways a run ends,
 nine cases, each comparing `logging_state()` before the start with after the end (after the held
 worker has been released and has ended, for the slow one):
@@ -2147,8 +2200,7 @@ left.
 
 - [ ] **Step 3: Run them**
 
-Run:
-`uv run --group examples pytest tests/test_example_mcp_server.py -k "fails or slowly or given_up or two_runs or logging_is or another_runs" --no-cov`
+Run: `uv run --group examples pytest tests/test_example_mcp_server.py --no-cov`.
 
 Expected: these are tests of behavior which Task 7 was written to have, so some may pass at once.
 **For each which passes at once, break the code it guards and see it fail, then put the code back:**
@@ -2160,6 +2212,10 @@ Expected: these are tests of behavior which Task 7 was written to have, so some 
   two-runs tests must fail
 - pass `access_log=False` to `uvicorn.Config`: the "handlers the application attached" cases must
   fail
+
+For the new lifecycle cases, deliver SIGINT with the deferral removed, ignore `stop_requested` in
+`serving()`, and mark a live worker abandoned even after it published its outcome, one change at a
+time. The launch, restart and completion-first tests respectively must detect those faults.
 
 Record in the stage notes which tests failed under which change. A test which does not fail under
 its change is not testing it: fix the test.
