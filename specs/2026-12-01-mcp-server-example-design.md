@@ -3,8 +3,12 @@
 - **Date:** 2026-12-01
 - **Issue:** [#1852](https://github.com/python-cmd2/cmd2/issues/1852)
 - **Status:** approved by the maintainer on 2026-12-01 and revised through four design reviews, the
-  last of which found both stages ready for implementation planning. Nothing is built, and there is
-  no implementation plan yet.
+  last of which found both stages ready for implementation planning. Nothing is built.
+- **Plan:** the
+  [implementation plan](../plans/2026-12-01-mcp-server-example-implementation-plan.md), written from
+  this document on 2026-12-01. It records one fact of section 3 which did not hold when it was
+  checked (an argument's `help` cannot be a Rich renderable) and one addition to this design (a way
+  to leave commands out of the description).
 - **Repository:** `python-cmd2/cmd2`, work based on `main`.
 
 ## 1. Intent
