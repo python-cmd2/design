@@ -23,6 +23,8 @@ Section numbers below (6.3, 6.5 and so on) are that document's. Read it before s
 gives the names, the order and the tests, and the spec gives the reasons.
 
 **Execution:** the maintainer chose subagent-driven execution. The plan was begun on 2026-12-01.
+What was done with it, and where the work departed from it, is recorded in its last section, "How
+the plan was carried out".
 
 ## Global Constraints
 
@@ -2618,3 +2620,171 @@ What is left needs the maintainer, and is not to be assumed done:
   done, the page says that the example has not been tried by hand on Windows.
 - **Adding the way to run it without a checkout,** when 4.5.0 is released (spec 6.7). A small change
   of its own, tried then against the released package.
+
+## How the plan was carried out
+
+_Added on 2026-12-02. Everything above this section is the plan as it was written and revised. This
+section records what was done with it._
+
+**Where the work is.** In cmd2, on the branch `mcp-server-example`, which was pushed on 2026-12-02
+and opened as the draft pull request [#1855](https://github.com/python-cmd2/cmd2/pull/1855) into
+`main`, at the maintainer's request. Its first commit, `0be9e03c`, is Stage 1 (Task 1). That commit
+is also on the branch `public-command-category`, which has not been pushed. So, unlike the table
+under "Stages, branches and pull requests", one pull request holds both stages for now, and Stage 1
+has no pull request of its own. `main` had moved on to `d246881c` by then, with work for 4.4.5, and
+the branch merges into it without a conflict.
+
+**How.** Each task had a fresh implementer, then a separate reviewer, and a round of fixes when the
+review found an Important problem. After Task 11, one more review covered the whole branch.
+
+| Task | Commits                | What its review found                                                                                                                                              |
+| ---- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1    | `0be9e03c`             | Nothing to fix                                                                                                                                                     |
+| 2    | `0e2ee942`, `17df5188` | C1 control characters and 8-bit escape sequences passed `plain_text()`; fixed in the second commit                                                                 |
+| 3    | `0a70e0f2`             | Nothing to fix                                                                                                                                                     |
+| 4    | `cb7c6957`             | Nothing to fix                                                                                                                                                     |
+| 5    | `5b87e771`             | Nothing to fix                                                                                                                                                     |
+| 6    | `75645a0f`             | Nothing to fix                                                                                                                                                     |
+| 7    | `79273523`             | Nothing to fix; four small faults were carried into Task 8, which fixed them                                                                                       |
+| 8    | `72b0e1b7`, `e86ffc69` | One test left a malformed log record which broke another test run after it; fixed in the second commit                                                             |
+| 9    | `da4296a3`             | Nothing to fix                                                                                                                                                     |
+| 10   | `b1c7b922`             | Nothing to fix                                                                                                                                                     |
+| 11   | `c27bfe27`             | Nothing to fix                                                                                                                                                     |
+| 12   | `1db209a4`             | The code is right on every path the reviewer traced. One test gave its short join to the ordinary stop of a second run too, and could fail under load; being fixed |
+
+Task 12 was added. It is the revision of 2026-12-02, below.
+
+**Where the work departed from the plan.** Each departure was decided while the plan was carried
+out, for the reason given.
+
+- Every commit was preceded by `make check`, `make test` and `make docs-test`, though Stage 2's
+  commit steps name only `make check`. cmd2's `CLAUDE.md` asks for all three.
+- `uv.lock` is not committed, though Task 7 says to commit it. cmd2's `.gitignore` ignores it.
+  Sections 6.2 and 6.7 of the spec are wrong to say that it is updated.
+- The start checks for the SDK by importing `mcp.server.mcpserver`, which only version 2 has, and
+  `uvicorn`. It does not use the unused imports which Task 7 gives, since ruff's F401 refuses them.
+- Steps 4 to 9 of the start are in a helper, `_mcp_start_serving(run)`. Ruff's TRY301 refuses a
+  `raise` inside the `try` which catches it.
+- Each broad `except` which the design requires carries `# noqa: BLE001` with its reason. The
+  maintainer chose this on 2026-12-02, over an ignore in `ruff.toml`.
+- Part 1 reads argparse's `_choices_actions` and a parser's `_mutually_exclusive_groups`. argparse
+  has no public way to read the help a subcommand was added with, or a parser's exclusive groups.
+  The rule of public names only is taken to be about cmd2's names.
+- `_Run.serving()` also requires that no stop was requested. The revision of 2026-12-02 then made
+  this the rule.
+- Most of Task 8's tests of a slow start start and stop their own application in a `finally`, and do
+  not use the `given_up_on` fixture. pytest 9.2 adds its capture handlers at each phase of a test,
+  so a comparison of logging which spans a fixture's setup and the test's body cannot be relied on.
+- The checks by hand of Task 11 (steps 1 and 5) were done by the session which carried out the plan,
+  with a script which drives a real terminal, since an implementer cannot do them. The page was
+  written from what they recorded, which is in the
+  [stage notes](2026-12-01-mcp-server-example-stage-notes/2026-12-02-stage2-example.md).
+- The MCP Inspector's command line is
+  `npx @modelcontextprotocol/inspector@latest --cli http://127.0.0.1:8765/mcp --method tools/list`.
+  Version 2.17.0 refuses the form which spec section 3 and Task 11 give
+  (`--transport http --server-url ...`) with `missing required argument 'target'`.
+- Claude Desktop through `mcp-remote` (check 8) was not tried, since that means changing the Desktop
+  application's configuration. The page says that it was not tried, in place of the plan's sentence
+  about why Desktop cannot reach the server directly.
+- Task 9's two small findings on the module's docstring were fixed in Task 11, which rewrote those
+  lines anyway.
+- In Task 12, `test_an_exception_which_escapes_the_loop_still_stops_once` keeps the fixture which
+  puts back the signal handlers that cmd2 installs, and is not moved into a subprocess as the
+  revised Task 5 says. Both exist for the same reason, and Task 5's reviewer found the fixture
+  enough.
+
+**The revision of 2026-12-02.** The spec and this plan were revised (commit `d15b99e` of this
+repository) after Tasks 1 to 11 were built. It was built as Task 12, in one commit, `1db209a4`:
+
+- An infinite or NaN default is described by its `repr`, not sent as JSON `null`.
+- `mcp_start()` undoes a start which Ctrl-C interrupts, then raises the interrupt again, also when
+  an application calls it directly.
+- SIGINT is deferred while a start takes its hold on the logging, binds its socket, and starts and
+  records its worker.
+- The worker records its outcome and its detail under the run's lock. A stop marks a worker
+  abandoned only if its outcome is still pending, under the same lock.
+- A run serves only while its outcome is pending. The status gives, in this order, the problem at
+  the start, a failure of the worker with its detail, a stop, and the worker's own outcome.
+- The four orderings which the revised Task 8 tests, with its three mutation checks.
+
+Four things were already as the revision asks: `_mcp_rebuild()` held `sigint_protection` itself; a
+new start undid a run which was neither serving nor stopped; `mcp_stop()` had a `finally` round its
+join; and `serving()` checked for a stop request. The run's lock became `_Run.lock`, an `RLock`,
+because the mixin takes it as well as the run.
+
+As built, the example's 146 tests pass with the SDK, none skipped. They passed 40 times in a row, 5
+times with every processor kept busy, and on Python 3.11 and on free-threaded 3.15. Each of 16
+mutations was caught. Two things remain open. A second Ctrl-C can still land in a gap of one
+instruction outside the three deferred steps; those gaps were there before, and one of them, in
+`mcp_stop()`, could leave the socket and the hold on the logging behind. The tests which send a real
+SIGINT have not yet run on Windows.
+
+**The review of the whole branch** covered `c76a5014..c27bfe27`, before Task 12, and found nothing
+critical. Four of its findings are to be fixed in one more commit:
+
+- The page will warn that each argument's default and each command's help text are served as they
+  are, so an argument of a command which is described must not default to a secret.
+- A subcommand added with `help=argparse.SUPPRESS` is described with the summary `==SUPPRESS==`. It
+  will be left out, as a hidden command is, and `describe_command` for it will be an error.
+  argparse's own help leaves such a subcommand out.
+- The page will say not to define a method whose name begins `mcp_` or `_mcp_`. A handler for an
+  `mcp status` subcommand, named in the usual way, would be `mcp_status`, and replace the mixin's.
+- The page will say which clients were tried where. On Linux only the behavior checks were run, with
+  the SDK's own client.
+
+The review also found the two errors in the spec named above: the Inspector's command line in
+section 3, and `uv.lock` in sections 6.2 and 6.7.
+
+**Still to do:**
+
+- The fix of Task 12's test, with its review; then the commit for the four findings above, with its
+  own review.
+- Checks 5 to 7 of Task 11 by hand again, on macOS and on Linux, since Task 12 changes how a run
+  starts and stops.
+- Reading the `example-tests` job on Linux and on Windows. It is the first run of the SIGINT tests
+  on Windows.
+- Windows by hand, and Claude Desktop through `mcp-remote`.
+- A pull request of its own for Stage 1, if the stages are to be split as the table under "Stages,
+  branches and pull requests" says. Stage 1 is merged only after 4.4.5 is released.
+
+**Smaller findings which were not fixed,** for the maintainer to decide:
+
+- `choices` are listed in full: `choices=range(1, 65536)` makes one answer of `describe_command` 514
+  KB, and adds about 22 ms to each rebuild.
+- An alias of a subcommand in the middle of a path does not resolve (`server t add`), only as the
+  last word.
+- The rebuild after each outermost command costs about 10 ms even when no server was started,
+  against 0.7 ms without the mixin. The page's note on cost mentions only terminal sessions, but an
+  application's own test suite pays it too.
+- `_format_at_help_width()` sets `COLUMNS` in the environment of the whole process during each
+  build.
+- The hint to install the SDK (`uv sync --group examples`) is right only in a cmd2 checkout.
+- The fleet console does not pass `mcp_name`, so clients see the server named "cmd2 application".
+- The status reads "No MCP server: MCP server not started on port ..." and "1 categories".
+- `default == argparse.SUPPRESS` calls the default's own `__eq__`; an `isinstance(default, str)`
+  check first would avoid that.
+- The mixin sets its attributes after `super().__init__()`, so a class below it which runs a command
+  in its own `__init__` would fail.
+- A failure message is made with `f"{error}"`, so an exception whose `__str__` raises would leave
+  the rebuild. Failures are reported once each, by their exact text, so a message which differs each
+  time is reported after every command.
+- `ToolAnnotations` and `ToolError` are first imported after the bind, so an SDK which moved them
+  would fail without the hint to install it; the cleanup still happens.
+- The status includes log records kept from every run in the process, and a comment says a status
+  never raises although its fallback for a malformed record could.
+- `Description.path` and the keys of `descriptions` are made from raw command and subcommand names,
+  not through `plain_text()`. An unterminated OSC sequence loses only its introducer. A renderable's
+  summary keeps a trailing newline, which `_first_line()` strips.
+- The Inspector warns that `Argument.default` has no validation keyword in the output schema, which
+  is by design.
+- The checkouts of the `example-tests` job and of the `tests` job lack `persist-credentials: false`,
+  which zizmor reports; that is a change of its own.
+- Tests: none has an escape sequence in a docstring or a category; none has an exclusive group with
+  a suppressed member; none calls `preloop()` directly in the case of a command disabled there; the
+  test of two threads releasing the logging would not fail on an exception inside a thread;
+  `can_bind()` after a stop can race with another process given the same port; one test uses
+  `RLock._is_owned()`, which is private; and the helper which runs the example in a subprocess
+  repeats lines of `run_without_sdk()`.
+- The page: two sentences in `docs/features/help.md` could end its section rather than sit before
+  the `help -v` example; the page explains Claude Code's default "local" scope; and the Inspector's
+  subsection does not say in words how to see that it connected.
