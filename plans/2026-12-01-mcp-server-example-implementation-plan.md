@@ -2848,3 +2848,30 @@ The review of Task 12 also left smaller points:
   Python (`None`)
 - a test program run in a subprocess has no `finally`, so one which failed early would wait up to 30
   s to exit
+
+**After 4.4.5, on 2026-12-02.**
+
+- **The review of #1856.** It found one low-priority point, in the documentation. The help guide
+  said to pass `get_command_func("name")` to `get_command_category()`. While a command is disabled,
+  `get_command_func()` returns the function which reports that, so a `CommandSet` command's category
+  came out as `Cmd2 Commands` instead of its set's. An unknown name gives `None`, which the method
+  does not accept. Both were confirmed by running them. The fix is `95b62be6`: the guide takes the
+  names from `get_visible_commands()`, as `help` does, skips a name with no function, and says that
+  a disabled command's category may not be its own. The method's docstring says the same.
+- **CI was late.** GitHub Actions had an outage from 16:26 UTC, and the pushes of that afternoon got
+  no runs while it lasted.
+- **After 4.4.5 was released,** `main` was merged into `public-command-category` (`5f056e38`). The
+  one conflict was at the top of `CHANGELOG.md`, where Stage 1 had put 4.5.0 above the heading of
+  4.4.5 and `main` had dated that heading. That branch was then merged into `mcp-server-example`
+  (`9c431d2a`) without a conflict. CI passed on both. It was the first run of the Windows fix on
+  Windows, and the example's tests passed there on 3.11 and 3.15. One macOS job on #1855 stopped
+  while it set up Python 3.15, before any test ran, and passed when it was run again.
+- **#1856 was merged** into `main` by a squash, as `9963c787`, for 4.5.0. Deleting its branch moved
+  #1855's base to `main`. Because of the squash, `mcp-server-example` did not have that commit, and
+  merging `main` into it (`ec9104f0`) conflicted in `CHANGELOG.md` alone, where both sides add to
+  4.5.0. Both entries are kept. #1855 again shows Stage 2 alone, and all 32 of its checks pass,
+  among them CodeQL's first run on the example.
+
+Still to do, for #1855, which is still a draft:
+
+- Windows by hand, and Claude Desktop through `mcp-remote`.
