@@ -161,3 +161,27 @@ same client then called `describe_command` for `backup` and got `Usage: backup [
 - **Windows**, by hand or otherwise. The `example-tests` job will run on Windows once the branch is
   pushed.
 - **The CI job**: it has not run, because the branch has not been pushed.
+
+## Checks 5 to 7 again, at `8e83ba00`
+
+Added later on 2026-12-02. Task 12, which built the revision of the spec and the plan, changed how a
+run starts and stops. So checks 5 to 7 were done again at `8e83ba00`, after Task 12 and the fixes
+which followed the review of the whole branch. They were done in the same way as before, on macOS in
+iTerm2 from the checkout, and on Linux in tmux in the same image (Python 3.13.11, `uvicorn` 0.55.0),
+given an export of that commit's tracked files. In the container, the example's tests gave
+`148 passed`, none skipped. In check 7 the client was the SDK's own `Client`, on both systems.
+
+| #   | Check                                                        | macOS    | Linux    |
+| --- | ------------------------------------------------------------ | -------- | -------- |
+| 5   | `quit` and `Ctrl-D` end at once; the port is free at once    | **PASS** | **PASS** |
+| 6   | A second copy on the same port warns and runs without server | **PASS** | **PASS** |
+| 7   | A client which stays connected works again after a restart   | **PASS** | **PASS** |
+
+- **Check 5:** `Ctrl-C` at the prompt printed `^C` and a new prompt. After `quit`, and after
+  `Ctrl-D`, the shell's prompt was back within 0.6 s, and the example started again at once, serving
+  on 8765.
+- **Check 6:** the warning and `mcp status` read as before, with `[Errno 48]` on macOS and
+  `[Errno 98]` on Linux.
+- **Check 7:** the client listed the commands (description 2). The application was quit, started
+  again and given `plugin load backups`. Then the same client called `describe_command` for `backup`
+  and got `Usage: backup [-h] service`.

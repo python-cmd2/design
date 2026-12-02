@@ -2788,3 +2788,53 @@ section 3, and `uv.lock` in sections 6.2 and 6.7.
 - The page: two sentences in `docs/features/help.md` could end its section rather than sit before
   the `help -v` example; the page explains Claude Code's default "local" scope; and the Inspector's
   subsection does not say in words how to see that it connected.
+
+**Later on 2026-12-02.**
+
+- **Task 12's test.** Its fix is `d29c7b10`: the abandonment test gives only the first stop the
+  short wait, and its cleanup also waits for the second run's worker. A second review found it
+  addressed.
+- **The first CI run of #1855, at `1db209a4`.** It failed in two ways, and neither is a fault of the
+  example:
+    - **Python 3.11, all three systems.** cmd2's coverage settings (`patch = ["subprocess"]`,
+      `core = "sysmon"`) start coverage in every Python subprocess. On 3.11, coverage then writes a
+      warning to the subprocess's stderr, which two tests check exactly. Earlier runs on 3.11 had
+      coverage off.
+    - **Windows.** asyncio's event loop on Windows closes a listening socket when the loop closes.
+      The loop on Unix does not. So after a failure after readiness, the old port is free on Windows
+      at once, and one test asserted that it was not.
+- **The fixes, in one commit, `8e83ba00`.** It covers the four findings of the whole-branch review
+  and the two failures of CI:
+    - The example's subprocesses in the tests now run without coverage.
+    - The check of the port is made only where the event loop leaves the listener open.
+    - A subcommand which help hides (`help=argparse.SUPPRESS`) is left out, together with its
+      aliases. `describe_command` for it is the same error as for a hidden command.
+    - The page has the new sentences.
+
+    A second review found all six addressed. The example's tests pass with the SDK (148), and on
+    Python 3.11 with coverage on, both with the SDK and without it. Checks 5 to 7 by hand passed
+    again on macOS and on Linux at `8e83ba00`; they are in the
+    [stage notes](2026-12-01-mcp-server-example-stage-notes/2026-12-02-stage2-example.md).
+
+Still to do:
+
+- Pushing `d29c7b10` and `8e83ba00`, and reading CI again. It is the first run of the Windows fix on
+  Windows.
+- Windows by hand, and Claude Desktop through `mcp-remote`.
+- A pull request of its own for Stage 1, if the stages are to be split.
+
+Two more small findings were not fixed:
+
+- The page's new rule says an application defines no method or attribute whose name starts with
+  `mcp_` or `_mcp_`. The fleet console itself defines `mcp_parser`, `mcp_status_parser` and
+  `mcp_show_status`. They do not clash with the mixin's names, but a clause such as "which is one of
+  the mixin's" would make the rule match the example.
+- "How It Works" says that hidden and disabled commands are left out. It does not mention a
+  subcommand which help hides.
+
+The review of Task 12 also left smaller points:
+
+- the docstring of `_sigint_deferred()` does not mention a handler which was not installed from
+  Python (`None`)
+- a test program run in a subprocess has no `finally`, so one which failed early would wait up to 30
+  s to exit
