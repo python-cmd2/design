@@ -2823,6 +2823,16 @@ Still to do:
 - Windows by hand, and Claude Desktop through `mcp-remote`.
 - A pull request of its own for Stage 1, if the stages are to be split.
 
+Then, at the maintainer's request, the two commits were pushed and the stages were split as the
+table under "Stages, branches and pull requests" says:
+
+- Stage 1 is the draft pull request [#1856](https://github.com/python-cmd2/cmd2/pull/1856), from
+  `public-command-category` into `main`. It is merged only after 4.4.5 is released.
+- [#1855](https://github.com/python-cmd2/cmd2/pull/1855) now has `public-command-category` as its
+  base, so it shows Stage 2 alone. Its base changes to `main` once #1856 is merged.
+- With that base, the CodeQL workflow, which runs only on pull requests into `main`, does not run on
+  #1855's later pushes.
+
 Two more small findings were not fixed:
 
 - The page's new rule says an application defines no method or attribute whose name starts with
