@@ -185,3 +185,50 @@ given an export of that commit's tracked files. In the container, the example's 
 - **Check 7:** the client listed the commands (description 2). The application was quit, started
   again and given `plugin load backups`. Then the same client called `describe_command` for `backup`
   and got `Usage: backup [-h] service`.
+
+## Check 8, at `ec9104f0`
+
+Added later on 2026-12-02, after #1856 was merged and `main` was merged into the branch. The
+maintainer asked the questions in Claude Desktop. The rest was set up from the session, with the
+maintainer's approval to change Desktop's configuration, to run `mcp-remote` with `npx`, and to
+start the application in iTerm2.
+
+| What           | macOS                                                        |
+| -------------- | ------------------------------------------------------------ |
+| Claude Desktop | 7.37095.0                                                    |
+| Bridge         | `mcp-remote` 0.17.2, run by `npx`, on Node 22.9.0 from nvm   |
+| Application    | iTerm2, from the checkout at `ec9104f0`, as in the first run |
+
+The entry added to Desktop's configuration file, with `~` standing for the home directory, which the
+file gives in full. It was removed after the check.
+
+```json
+"fleet": {
+  "command": "~/.nvm/versions/node/v22.9.0/bin/npx",
+  "args": ["-y", "mcp-remote@0.17.2", "http://127.0.0.1:8765/mcp", "--transport", "http-only"],
+  "env": { "PATH": "~/.nvm/versions/node/v22.9.0/bin:/usr/bin:/bin" }
+}
+```
+
+| #   | Check                               | macOS    |
+| --- | ----------------------------------- | -------- |
+| 8   | Claude Desktop through `mcp-remote` | **PASS** |
+
+- **The bridge alone, first.** Started as Desktop starts it, with only nvm's directory, `/usr/bin`
+  and `/bin` on `PATH`, it answered `initialize` (server `cmd2 application`, protocol `2025-06-18`),
+  listed the three tools, each `readOnlyHint: true`, and answered `list_commands`. The application's
+  prompt was not disturbed.
+- **The objectives of check 3, asked in Desktop.** Each gave the command line which the page gives:
+  `deploy api --version 2.1.0 --env staging --dry-run`, `server tag add web-2 web eu`, `scale api 4`
+  and `restart web-1 web-2 db-1`. Asked to back up the site service, it answered
+  `plugin load backups`, and said that it could not see the plugin's commands until the plugin was
+  loaded. After `plugin load backups` it answered `backup site`, and mentioned `restore`.
+- **A restart, as in check 7.** The application was quit, and a question was asked before it was
+  started again. It failed: the bridge which had answered so far got `ECONNREFUSED` from
+  `127.0.0.1:8765` and ended, and the one Desktop started in its place failed the same way at
+  20:25:17 UTC. Claude said that the server had stopped responding. The application was started
+  again at 20:25:25 UTC. The next question was answered through a new bridge, which Desktop started
+  by itself, with nothing done in Desktop. Unlike the client of check 7, the bridge does not live
+  through the restart: Desktop replaces it.
+
+The page has a section for Claude Desktop since `7777733b`, with the entry above in a general form.

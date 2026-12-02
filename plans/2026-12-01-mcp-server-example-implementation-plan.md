@@ -2875,3 +2875,7 @@ The review of Task 12 also left smaller points:
 Still to do, for #1855, which is still a draft:
 
 - Windows by hand, and Claude Desktop through `mcp-remote`.
+
+Later, check 8, Claude Desktop through `mcp-remote`, passed on macOS at `ec9104f0`. The
+[stage notes](2026-12-01-mcp-server-example-stage-notes/2026-12-02-stage2-example.md) have it. The
+page has a section for Desktop since `7777733b`. Windows by hand is all that is left.
