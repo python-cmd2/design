@@ -4,3 +4,7 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    # Wait a week before proposing a new release of an action, so that one which was published
+    # by mistake or by an attacker has time to be noticed and withdrawn.
+    cooldown:
+      default-days: 7

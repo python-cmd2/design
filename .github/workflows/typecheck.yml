@@ -10,6 +10,12 @@ on:
 permissions:
   contents: read
 
+# A push to a pull request cancels the run of the push before it, so a run nobody is waiting for
+# doesn't hold runners. A push to main has a group of its own, so every commit on main is checked.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
 jobs:
   type-check:
     runs-on: ubuntu-latest
@@ -25,6 +31,9 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Nothing after this step talks to GitHub, so the token is not left in the checkout.
+          persist-credentials: false
 
       - name: Install uv and set the python version
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
