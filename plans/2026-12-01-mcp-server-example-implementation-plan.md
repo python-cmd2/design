@@ -2626,6 +2626,26 @@ What is left needs the maintainer, and is not to be assumed done:
 _Added on 2026-12-02. Everything above this section is the plan as it was written and revised. This
 section records what was done with it._
 
+**Parser, snapshot, and server behavior at
+[`db54d52d`](https://github.com/python-cmd2/cmd2/commit/db54d52d).**
+
+- The choice limit applies only to arguments. The parser used to render help keeps its filtered
+  subcommand list even when aliases take the number of names over the limit. For large or
+  iterator-backed choices, `%(choices)s` renders as `(choices omitted)`. Usage keeps the metavar.
+- When a summary falls back to a formatter-aware parser description, the parser's formatter renders
+  it before the first line is taken. This also applies to subcommands. Argparse reserves `--` with
+  every setting of `prefix_chars`, so a subcommand with that name needs a usable alias.
+- Until a build succeeds, each distinct failure updates the error served to clients and advances the
+  snapshot generation. After a successful build, clients keep the last good snapshot.
+- The worker closes its listener on exit, including after a failure in Uvicorn's main loop. A fresh
+  socket could bind the port before the application called stop or restart.
+- The retry workflow counts jobs from both required matrices. A test failure in either prevents a
+  retry, even if another job failed to acquire a runner. The selector was exercised locally with
+  four combinations of job results. GitHub reads this workflow from the default branch.
+
+On macOS with Python 3.15.2, `make check` and `make docs-test` passed. The full suite passed with
+3420 tests and 3 skips. With the SDK required, all 190 example tests passed.
+
 **Where the work is.** In cmd2, on the branch `mcp-server-example`, which was pushed on 2026-12-02
 and opened as the draft pull request [#1855](https://github.com/python-cmd2/cmd2/pull/1855) into
 `main`, at the maintainer's request. Its first commit, `0be9e03c`, is Stage 1 (Task 1). That commit
