@@ -3069,3 +3069,41 @@ snapshot records which commands keep their quotes, for the lookup, and does not 
 
 After these, `make test` gives 3399 passed and 3 skipped, and the example's tests 170 passed with
 the SDK, on Python 3.15, 3.11 and 3.12. All 32 of #1855's checks pass at `3b84d452`.
+
+**A sixth review, on 2026-12-03,** at `3b84d452`, found five points. All five were real, and each
+was reproduced before it was fixed in `a560c7d9`, with a test which failed first:
+
+- **The first description came before `preloop()`.** `mcp_start()` built it when the server started,
+  before `cmdloop()` ran the preloop hooks and `preloop()`, so a command which `preloop()` hides, or
+  adds to `mcp_leave_out`, was described. `cmd2` calls `pre_prompt()` only when input is a terminal,
+  so with input from a pipe that description stayed until a command had run. `cmd2` has no public
+  method between `preloop()` returning and the first line being read. The user chose to override
+  `cmd2`'s private `Cmd._cmdloop()`, which `cmdloop()` calls then, over two other ways: publishing
+  first at a prompt or the end of a command, which describes nothing from a pipe until a command has
+  run, and publishes during `preloop()` if it runs a command; and a public `cmd2` hook first, as
+  with #1859. Until the first description, the server answers that it has not been built yet.
+  Commands run from inside `preloop()` publish nothing, and a second `cmdloop()` replaces the first
+  one's description with that answer while its own `preloop()` runs. The docs page says that the
+  mixin overrides a private method.
+- **Choices which are an iterator.** Listing them used them up, and argparse, which reads them again
+  to check each value given, then rejected a value which it had accepted before. They are no longer
+  listed, and usage and help are rendered from a copy of the argument without them, since help reads
+  them to expand `%(choices)s`. argparse itself reads them when the argument is added where it has
+  no metavar, and, on Python 3.14 and later, where its help has `%(choices)s` in it.
+- **Synonyms.** `cmd2` gives a command which is another's function under a second name, such as
+  `do_orate = do_speak` in `examples/cmd_as_argument.py`, the other's parser, prog and all, and
+  `orate` was described as `Usage: speak ...`. A command is now described by the name it was asked
+  for, and so are its subcommands.
+- **Names which argparse reads as an option.** A subcommand named `-h`, with the alias `expand`, was
+  served as `report -h`, which prints the parent's help. A name is now served only where argparse
+  takes it for the subcommand, not for an option or a file of arguments. argparse decides that in
+  `_parse_optional()`, which is private, and which on Python 3.11 reports an ambiguous abbreviation
+  by printing an error and exiting, so it is asked of a shallow copy of the parser whose `error()`
+  raises. For `-h`, `-x`, `--`, `--ver` beside `--verbose` and `--version`, `-1`, `-` and `- x`, its
+  answer matched what the prompt dispatched on Python 3.11, 3.12 and 3.15.
+- **Names which `plain_text()` changes.** Sibling subcommands `a\rb` and `ab` were both served as
+  `ab`, and one hid the other under the same path. A name which `plain_text()` changes is now left
+  out, as a name which cannot be typed is.
+
+After these, `make test` gives 3408 passed and 3 skipped, and the example's tests 179 passed with
+the SDK, on Python 3.15, 3.11 and 3.12. All 32 of #1855's checks pass at `a560c7d9`.
