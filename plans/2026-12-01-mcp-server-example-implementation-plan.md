@@ -2886,3 +2886,38 @@ session on the maintainer's Windows machine. Its report is in the
 found one cosmetic point on every platform: the served usage and help kept the newlines which
 argparse ends them with. That is fixed in `2664dcda`, and the page says that the example was tried
 on Windows since `23706fd0`. Nothing on the plan's list is left.
+
+**After review, on 2026-12-02.** #1855 was marked ready for review. A review of it gave eight
+findings, six of priority 2 and two of priority 3. All eight were real: five were confirmed by
+running them, and three by reading the code. Each was fixed with a test which failed first, in
+`a1526d36`:
+
+- **An alias at any depth.** If `tag` had the alias `t`, argparse takes `server t add`, but
+  `describe_command` said that there was no `add`. Task 3 made an alias a second key for its
+  subcommand's own description, and not for the descriptions under it. Now each subcommand is
+  described once, under its name, and `answer_describe_command()` walks the path, matching each word
+  to its parent's subcommand names and aliases.
+- **An unknown line.** Given a whole script in place of a command, the lookup tried every shorter
+  prefix of it, which is quadratic in its length. The same walk stops at the first word which is not
+  there.
+- **A subcommand which help hides.** It was left out of the list of subcommands, but not out of the
+  usage and help served, where argparse lists it among the choices and with `==SUPPRESS==` for its
+  help. `help` in `cmd2` shows it in the same way. The usage and help served are now rendered from a
+  shallow copy of the parser which leaves such subcommands out. The parser is not changed.
+- **Exclusive groups.** They named their arguments by destination, which two options can share. They
+  now name an option by its first flag and a positional by its name.
+- **A stop which Ctrl-C cut short.** If the interrupt came after the stop was recorded and before
+  the server was told, every later `mcp_stop()` returned at once, and the worker could run on. A run
+  now records when a stop has finished, and until then the next stop does it all again.
+- **The plugin.** `plugin load`, given twice, reached `cmd2`'s error handler, since registering
+  raises `CommandSetRegistrationError` and not `ValueError`. `plugin unload` said that it had
+  unloaded a plugin which was not loaded. Both now ask whether it is loaded first.
+- **`nargs=argparse.PARSER`.** It fell through to `int()`, and the whole command's description
+  failed. It is now one value or more, which take the rest of the line.
+- **Version 1 of the SDK.** It has `mcp` but not `mcp.server.mcpserver`, so the tests which need the
+  SDK ran where it was installed, and failed instead of being skipped. They ask for
+  `mcp.server.mcpserver` now.
+
+After the fixes, `make test` gives 3376 passed and 3 skipped, and the example's tests 156 passed
+with the SDK. All 32 of #1855's checks pass at `a1526d36`. The checks by hand were done before these
+changes.
