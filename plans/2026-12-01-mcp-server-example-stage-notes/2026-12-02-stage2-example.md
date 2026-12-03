@@ -232,3 +232,8 @@ file gives in full. It was removed after the check.
   through the restart: Desktop replaces it.
 
 The page has a section for Claude Desktop since `7777733b`, with the entry above in a general form.
+
+## Windows
+
+Checks 1 to 7 by hand on Windows, at `7777733b`, are in
+[2026-12-02-stage2-windows.md](2026-12-02-stage2-windows.md). They passed.

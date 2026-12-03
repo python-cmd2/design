@@ -2879,3 +2879,10 @@ Still to do, for #1855, which is still a draft:
 Later, check 8, Claude Desktop through `mcp-remote`, passed on macOS at `ec9104f0`. The
 [stage notes](2026-12-01-mcp-server-example-stage-notes/2026-12-02-stage2-example.md) have it. The
 page has a section for Desktop since `7777733b`. Windows by hand is all that is left.
+
+Later still, checks 1 to 7 by hand passed on Windows 11 at `7777733b`, run from a Claude Code
+session on the maintainer's Windows machine. Its report is in the
+[Windows stage notes](2026-12-01-mcp-server-example-stage-notes/2026-12-02-stage2-windows.md). It
+found one cosmetic point on every platform: the served usage and help kept the newlines which
+argparse ends them with. That is fixed in `2664dcda`, and the page says that the example was tried
+on Windows since `23706fd0`. Nothing on the plan's list is left.
