@@ -2992,3 +2992,35 @@ describes every command. `69128dc5` makes it 20 rounds instead of 100. With 20, 
 After these, `make test` gives 3384 passed and 3 skipped, and the example's tests 164 passed with
 the SDK, on Python 3.15, 3.11 and 3.12. All 32 of #1855's checks pass at `69128dc5`, where the macOS
 3.11 job's tests took about 2 minutes.
+
+**A fourth review, on 2026-12-03,** at `69128dc5`, found three more points in how names were typed.
+All three were real, and each was confirmed at the prompt. Each was fixed with a test which failed
+first, in `1c1bc048`:
+
+- **Quotation marks inside a name.** The third review's fix quoted every name with a quotation mark
+  in it. At the prompt, a quotation mark inside a word is part of the word, so `report today's` and
+  `report a'b"c` run as they are, and `'a'b"c'`, which the example served, is the word `'a'` and the
+  word `b"c'`. A name is now served as it is where the prompt passes it to argparse unchanged, and
+  quoted otherwise. That is decided by `cmd2`'s `StatementParser`, which is documented API, built
+  with the application's terminators: the example no longer keeps its own list of the characters the
+  prompt reads as syntax. A word typed in a path is matched the same way, by the argument argparse
+  would be given for it.
+- **Tabs.** Help makes a tab spaces, up to the next tab stop, so `report "tab<TAB>here"` had the
+  usage of a sibling with six spaces, and typing that usage ran the sibling. A tab in the prog is
+  now rendered as U+FDD0, a noncharacter, and put back. Of the 50,609 characters which the example's
+  `plain_text()` keeps, the tab was the only one which help changed in a prog, and help never splits
+  a prog across lines, however long it is.
+- **The empty name.** argparse takes `add_parser("")`, and the prompt runs `report ""`. The example
+  served it as `report `, which is the parent. It is now `report ""`, in its path and its usage.
+
+Two decisions which the review did not ask for came with the fix. A name which no spelling gets
+through the prompt whole, such as one with both quotation marks and a space, is left out, as a
+hidden subcommand is, since a path served for it could not be asked for. A new test runs every path
+served at the prompt and checks that it runs the subcommand it describes. And on Python 3.11 and
+3.12, argparse fails an assertion wrapping a usage line whose choices have a tab or a run of spaces
+in them, which the test app's longer list of names reached; its `report` command now has a metavar
+for its subcommands. An application with such names would fail its own `help` there in the same way,
+and the example records that command as one which could not be described.
+
+After these, `make test` gives 3387 passed and 3 skipped, and the example's tests 167 passed with
+the SDK, on Python 3.15, 3.11 and 3.12. All 32 of #1855's checks pass at `1c1bc048`.
