@@ -2921,3 +2921,74 @@ running them, and three by reading the code. Each was fixed with a test which fa
 After the fixes, `make test` gives 3376 passed and 3 skipped, and the example's tests 156 passed
 with the SDK. All 32 of #1855's checks pass at `a1526d36`. The checks by hand were done before these
 changes.
+
+**A second review, on 2026-12-03,** at `a1526d36`, found that the eight points have tests, and six
+more points, four of priority 2 and two of priority 3. All six were real. Four were confirmed by
+running them; the tests of the other two showed them, failing before their fixes. Each was fixed
+with a test which failed first, in `8e9c438b`:
+
+- **An interrupted wait on Python 3.11 and 3.12.** Task 7's stop asked the worker's thread whether
+  it was alive. On 3.11.18 and 3.12.16, a `join()` which Ctrl-C interrupts leaves `is_alive()` false
+  while the thread runs on, so the stop let go of the logging, and did not give up on a worker which
+  went on to log; 3.13 and 3.15 do not do this. The stop now judges by the outcome which the worker
+  records under the run's lock, and a worker which started always lets go of the logging itself, as
+  its last act. `mcp status` said whether a cancelled worker had ended by the same question, and now
+  follows the same rule. The test makes `join()` and `is_alive()` behave as on 3.11, so that it
+  checks the rule on every version.
+- **Letting go of the logging.** `release_logging()` forgot the run's hold before it let go of the
+  shared one. Ctrl-C between the two left the libraries' logging changed for good, and a later stop
+  could not tell. It now holds off Ctrl-C until both are done, as the start does while it takes the
+  hold.
+- **A subcommand whose name has a space in it.** argparse takes `add_parser("list all")`, and the
+  prompt takes it quoted, as `report "list all"`. `describe_command` split the path at every space.
+  It now splits it as the prompt splits a command line, with `cmd2`'s `shlex_split()` and
+  `strip_quotes()`, and such a subcommand's path is served quoted, as it is typed.
+- **A required exclusive group with one visible member.** With its other members hidden, the group
+  was left out, and its visible member was described as optional, though argparse requires it. Such
+  a group is now kept, with that member alone.
+- **`main()` and version 1 of the SDK.** `main()` asked for `mcp` alone, so with version 1 the
+  console started without a server, where the spec asks for an installation hint and a nonzero exit.
+  It now asks for `mcp.server.mcpserver`.
+- **An argument's name.** It was its destination as it is, escape sequences and all. It now goes
+  through `plain_text()`, as the flags, metavar and help did.
+
+The stop test of the first review had a bare thread for its worker, which neither records an outcome
+nor lets go of the logging. Since the stop now relies on both, that test runs the real worker's
+function against its stand-in server.
+
+After those fixes, `make test` gave 3381 passed and 3 skipped, and the example's tests 161 passed
+with the SDK, on Python 3.15, 3.11 and 3.12. The reviewer then sent a real SIGINT during the stop on
+3.11 and 3.12, and the worker kept its hold on the logging until it ended.
+
+**A third review, on 2026-12-03,** at `8e9c438b`, found three points in how a path with quotes in it
+was handled, all of them from the quoting which the second review's fix added. All three were real,
+and each was confirmed at the prompt. Each was fixed with a test which failed first, in `857f0bcb`:
+
+- **Usage and help.** `report "list all"` was served with `Usage: report list all [-h]`, which is
+  also the usage of `report list all`, the subcommand `all` of `list`, and at the prompt those words
+  run that one. argparse makes a subcommand's prog without quotes. Usage and help are now rendered
+  from a copy of the parser whose prog names each subcommand as its path does. That prog is made as
+  `cmd2`'s `update_prog()` makes one, from the parent's prog, the positionals before the
+  subcommands, and the name, so a positional before a subcommand stays where argparse puts it. The
+  parser itself is not changed.
+- **Names which the prompt reads as syntax.** The quoting asked only whether a name had a space in
+  it. The prompt also splits a line at a tab, and reads `|`, `>` and the application's terminators
+  as syntax, so `report "per|site"` was served as `report per|site`, which is `report per` piped to
+  `site`. A name with whitespace, a quotation mark, a redirection character or one of the
+  terminators is now quoted, `describe_parser()` takes the application's terminators, and such a
+  name is found only when it is typed quoted, as at the prompt.
+- **The first word.** It was looked up among all the paths, so `"report list" all` was taken as
+  `report list all`, and a quoted `"report"` as `report`. The prompt refuses both. The first word
+  must now be the name of a listed command, unquoted.
+
+**CI at `8e9c438b`.** The macOS 3.11 job ran past its 10-minute limit while its tests ran, and
+GitHub kept no log of it. The same command passed three times on 3.11 on an Apple silicon Mac. At
+`a1526d36`, the same job had taken 8 minutes, on a runner on which everything ran about 25 times
+slower than on that Mac: its log has three tests past 60 seconds, two of them in `test_history.py`.
+The third was the snapshot stress test, which is the slowest of the suite, since each rebuild
+describes every command. `69128dc5` makes it 20 rounds instead of 100. With 20, the reader still saw
+37 to 41 of the 41 generations, every core kept busy or not.
+
+After these, `make test` gives 3384 passed and 3 skipped, and the example's tests 164 passed with
+the SDK, on Python 3.15, 3.11 and 3.12. All 32 of #1855's checks pass at `69128dc5`, where the macOS
+3.11 job's tests took about 2 minutes.
