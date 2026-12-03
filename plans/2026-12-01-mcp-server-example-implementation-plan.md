@@ -3024,3 +3024,48 @@ and the example records that command as one which could not be described.
 
 After these, `make test` gives 3387 passed and 3 skipped, and the example's tests 167 passed with
 the SDK, on Python 3.15, 3.11 and 3.12. All 32 of #1855's checks pass at `1c1bc048`.
+
+**A fifth review, on 2026-12-03,** at `d2e68f1f`, the merge of `main` into the branch, found three
+points. All three were real, and each was fixed with a test which failed first:
+
+- **A name which cannot be typed, with an alias which can.** The fourth review's fix left out a
+  subcommand whose name no spelling gets through the prompt whole, even when it had an alias which
+  does. Such a subcommand is now reached by that alias, which stands for it in its path, its usage
+  and its parent's list, and its own subcommands are described under that path (`41dc36f4`).
+- **Usage and help.** A name left out of the structured list of subcommands was still in its
+  parent's usage and help, which argparse renders with every name of every subcommand. They are now
+  rendered from a copy of the parser which names each subcommand only by the names which can be
+  typed (`41dc36f4`).
+- **`preserve_quotes`.** A command made with `preserve_quotes=True` gives argparse each word with
+  its quotation marks, so its subcommand named `"list all"`, quotes and all, is typed `"list all"`,
+  and no word reaches one named `list all`. The example read every command as if it took its quotes
+  off: it served `kept '"list all"'`, which runs nothing, and gave `"list all"` to the other
+  subcommand.
+
+The third point needed to know whether a command keeps its quotes, which `cmd2` recorded only in a
+private attribute of the command's function. The user chose to add a public method to `cmd2` first,
+rather than read the private attribute in the example. #1859 added
+`Cmd.get_argparse_command_spec(func)`, which returns the `ArgparseCommandSpec` which
+`@with_argparser` or `@with_annotated` recorded, or None. Three reviews of #1859 changed it before
+the user merged it into `main` (`3a5a2ff0`):
+
+- `ArgparseCommandSpec` is now frozen. Through the getter, one application could have changed the
+  spec which every application shares, so that it and completion reported what the command did not
+  do.
+- The getter is given only bound methods, as its docstring says. `CommandParsers.get()` reads the
+  attribute directly again: the argparse decorators call it with their own function, which is not
+  bound, and calling the getter from there also called a subclass's override of it during
+  `Cmd.__init__()`.
+- The changelog entry and the docstring say that freezing the spec does not freeze its
+  `parser_source`. For `@with_argparser`, that is the parser or factory the decorator was given,
+  which every application shares; for `@with_annotated`, it is a factory which `cmd2` made from the
+  command's type hints, not the command's function. One application's parser is the one
+  `self.command_parsers.get(func)` returns.
+
+`main` was then merged into the branch (`e7622e66`), and the example's fix is `3b84d452`. The
+example asks each command for its `preserve_quotes`, and reads the words after the command as that
+command's parser is given them, both when it describes the command and when it finds a path. The
+snapshot records which commands keep their quotes, for the lookup, and does not serve it.
+
+After these, `make test` gives 3399 passed and 3 skipped, and the example's tests 170 passed with
+the SDK, on Python 3.15, 3.11 and 3.12. All 32 of #1855's checks pass at `3b84d452`.
