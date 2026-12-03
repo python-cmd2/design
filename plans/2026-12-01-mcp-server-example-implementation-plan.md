@@ -3107,3 +3107,36 @@ was reproduced before it was fixed in `a560c7d9`, with a test which failed first
 
 After these, `make test` gives 3408 passed and 3 skipped, and the example's tests 179 passed with
 the SDK, on Python 3.15, 3.11 and 3.12. All 32 of #1855's checks pass at `a560c7d9`.
+
+**A seventh review, on 2026-12-03,** at `b0bc11ad`, the merge of `main` with the macro fix (#1860)
+into the branch, found five points. All five were real, and each was reproduced before it was fixed
+in `a4f1a788`, with a test which failed first:
+
+- **A suppressed list of subcommands.** `add_subparsers(help=argparse.SUPPRESS)` leaves every
+  subcommand out of help and usage, but the example checked only each subcommand's own help, and
+  served them all, arguments and defaults included. They are now all left out.
+- **Choices too many to list.** argparse checks a value against `choices=range(2**32)` at once, and
+  with a metavar its help never lists them, but the example listed all of them on the main thread
+  before the first prompt: `range(2**22)` took 8.8 seconds and 256 MiB. No more than the first 1000
+  are now read and listed, and each argument's new `more_choices` says when some are not, which is
+  also so of choices which are an iterator. Usage and help are rendered from a copy of such an
+  argument without its choices, since help would read them all to expand `%(choices)s`. The test
+  uses choices which never end, and which fail if far more are read than are ever listed, so that a
+  regression fails rather than hangs.
+- **A loop run inside `preloop()`.** The sixth review's guard was a flag, which the `_cmdloop()` of
+  a `cmdloop()` run from inside the outer `preloop()` cleared, so the description was published
+  before that `preloop()` had returned. The mixin now counts the calls of `cmdloop()` in progress,
+  in place of a flag for whether one is, and only the outermost loop's `_cmdloop()` ends the start.
+- **No description to answer from.** Before the first description, and after a build which fails as
+  a whole, `list_commands` gave the error, but `describe_command` answered that the command did not
+  exist, and `list_shortcuts_aliases_macros` gave empty tables. `describe_command` now raises
+  `DescriptionUnavailableError`, which the tool reports as an error saying why, and the tables have
+  an `error`, as the list of commands has.
+- **From-file prefixes above.** Each parser reads files of arguments, by its own from-file prefixes,
+  in every word it is given, before it passes on the words after its subcommand's name. The sixth
+  review's check used only the parent's prefixes, so `@all`, under a parser with none but below a
+  root with `@`, was served, and at the prompt the root opened the file `all`. A name is now checked
+  against the prefixes of every parser above it.
+
+After these, `make test` gives 3415 passed and 3 skipped, and the example's tests 185 passed with
+the SDK, on Python 3.15, 3.11 and 3.12. All 32 of #1855's checks pass at `a4f1a788`.
