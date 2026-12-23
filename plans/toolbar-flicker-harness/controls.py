@@ -66,6 +66,42 @@ def control_erase_and_restore_is_detected() -> str:
     return "pass"
 
 
+def _three_row_band() -> tuple[ObservedTerminal, list[bytes]]:
+    """A terminal which is watched for a toolbar of three rows, and what draws each of them in its place."""
+    term = ObservedTerminal(ROWS, COLS, MARKER, band_rows=3)
+    draw = [b"\x1b[%d;1H%s" % (ROWS - 2 + index, marker.encode()) for index, marker in enumerate(term.markers)]
+    return term, draw
+
+
+def control_every_row_of_the_band_is_watched() -> str:
+    """A toolbar of three rows is there while all of them are, and gone when any one is erased."""
+    for lost in range(3):
+        term, draw = _three_row_band()
+        term.feed(draw[0] + draw[1])
+        if term.visible():
+            return "FAIL: two rows were taken for a toolbar of three"
+        term.feed(draw[2])
+        if not term.visible():
+            return "FAIL: the whole toolbar was not observed"
+        term.reset_observations()
+        term.feed(b"\x1b[%d;1H\x1b[2K" % (ROWS - 2 + lost))
+        if term.disappearances(since_present=True) != ["erase_in_line"]:
+            return f"FAIL: the loss of row {lost + 1} was not observed"
+    return "pass"
+
+
+def control_rows_of_the_band_keep_their_order() -> str:
+    """Rows drawn in each other's places are not the toolbar."""
+    term, draw = _three_row_band()
+    term.feed(b"".join(draw))
+    if term.marker_row() != ROWS - 3:
+        return f"FAIL: the toolbar was observed on row {term.marker_row()}, not {ROWS - 3}"
+    term.feed(b"\x1b[%d;1H%s" % (ROWS - 2, term.markers[1].encode()) + b"\x1b[%d;1H%s" % (ROWS - 1, term.markers[0].encode()))
+    if term.visible():
+        return "FAIL: a toolbar with two of its rows swapped was taken for the toolbar"
+    return "pass"
+
+
 def control_cpr_uses_position_at_query_time() -> str:
     """A query followed by a move in the same chunk must get the pre-move position."""
     term = ObservedTerminal(ROWS, COLS, MARKER)
@@ -568,6 +604,8 @@ CONTROLS = [
     control_erase_and_restore_is_detected,
     control_disappearance_is_attributed_to_the_outer_operation,
     control_draw_is_observed_before_the_next_operation,
+    control_every_row_of_the_band_is_watched,
+    control_rows_of_the_band_keep_their_order,
     control_cpr_uses_position_at_query_time,
     control_observations_are_chunk_invariant,
     control_instrumented_screen_matches_a_plain_one,

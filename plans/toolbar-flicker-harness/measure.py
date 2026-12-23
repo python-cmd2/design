@@ -45,6 +45,8 @@ from obs import ObservedTerminal  # noqa: E402
 
 ROWS = int(os.environ.get("HARNESS_ROWS", "24"))
 COLS = int(os.environ.get("HARNESS_COLS", "100"))
+#: How many rows the application reserves for its toolbar. 0 is an application with no toolbar.
+RESERVED = int(os.environ.get("HARNESS_RESERVED", "1"))
 MARKER = "TOOLBARMARKER"
 WINDOW_TIMEOUT = 10.0
 REPO = Path(__file__).resolve()
@@ -74,7 +76,7 @@ def environment_manifest(cmd2_repo: str) -> dict:
         "python": sys.version,
         "prompt_toolkit": prompt_toolkit.__version__,
         "pyte": __import__("importlib.metadata", fromlist=["version"]).version("pyte"),
-        "geometry": {"rows": ROWS, "cols": COLS},
+        "geometry": {"rows": ROWS, "cols": COLS, "reserved": RESERVED},
         "marker": MARKER,
     }
 
@@ -90,7 +92,7 @@ class Driver:
             os.environ["CMD2_DONE_FILE"] = str(done_path)
             os.execv(sys.executable, [sys.executable, script])
         fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", ROWS, COLS, 0, 0))
-        self.term = ObservedTerminal(ROWS, COLS, MARKER, on_reply=self._reply)
+        self.term = ObservedTerminal(ROWS, COLS, MARKER, on_reply=self._reply, band_rows=max(1, RESERVED))
 
     def _reply(self, data: bytes) -> None:
         os.write(self.fd, data)

@@ -33,7 +33,7 @@ shutil.rmtree(Path(__file__).resolve().parent / "__pycache__", ignore_errors=Tru
 
 import pyte  # noqa: E402
 from cmd2_checkout import default_cmd2_repo  # noqa: E402
-from measure import Driver, environment_manifest  # noqa: E402
+from measure import RESERVED, Driver, environment_manifest  # noqa: E402
 
 ROWS = int(os.environ.get("HARNESS_ROWS", "24"))
 COLS = int(os.environ.get("HARNESS_COLS", "100"))
@@ -84,8 +84,10 @@ def build_commands() -> list[tuple[str, str]]:
     return commands
 
 
-def evaluate_history(text_all: str, commands: list[tuple[str, str]]) -> dict:
+def evaluate_history(text_all: str, commands: list[tuple[str, str]], band_rows: int = RESERVED) -> dict:
     """Check committed history for completeness, exactly-once, ordering and leakage.
+
+    The last ``band_rows`` rows are the toolbar's own, where its marker belongs.
 
     A pure function so it can be exercised against deliberately damaged history --
     a check that cannot reject damage establishes nothing.
@@ -139,7 +141,7 @@ def evaluate_history(text_all: str, commands: list[tuple[str, str]]) -> dict:
         "wrapped_count": wrapped_count,
         "wrapped_ok": wrapped_count == 1,
         "wrapped_continuation_prompt_shown": continuation_shown,
-        "toolbar_rows_in_history": sum(MARKER in row for row in text_all.splitlines()[:-1]),
+        "toolbar_rows_in_history": sum(MARKER in row for row in text_all.splitlines()[:-band_rows]),
     }
 
 
@@ -176,14 +178,20 @@ def self_test() -> int:
         "wrapped without continuation prompt": (good.replace(CONTINUATION_PROMPT + wrapped[COLS:], wrapped[COLS:]), True),
         "toolbar leaked": (good.replace("app> noop MARKER01", MARKER), False),
     }
+    # The same transcript with a toolbar of three rows below it, all of them in their place or one row too high
+    band = [f"{MARKER}{number}" for number in range(1, 4)]
+    tall_cases = {
+        "three toolbar rows": ("\n".join([good, *band]), True),
+        "a toolbar row leaked": ("\n".join([good, *band, "app> "]), False),
+    }
     failures = 0
-    for name, (text, expected) in cases.items():
-        actual = history_ok(evaluate_history(text, commands))
+    for name, (text, expected) in (cases | tall_cases).items():
+        actual = history_ok(evaluate_history(text, commands, band_rows=3 if name in tall_cases else 1))
         status = "ok" if actual == expected else "WRONG"
         if actual != expected:
             failures += 1
         print(f"  {name:20s} expected history_ok={expected!s:5s} got {actual!s:5s} {status}")
-    print(f"\n{len(cases) - failures}/{len(cases)} history checks behave correctly")
+    print(f"\n{len(cases | tall_cases) - failures}/{len(cases | tall_cases)} history checks behave correctly")
     return 1 if failures else 0
 
 
@@ -196,6 +204,8 @@ def main() -> int:
     args = parser.parse_args()
     if args.self_test:
         return self_test()
+    if RESERVED == 0:
+        parser.error("there is no toolbar to follow with HARNESS_RESERVED=0; dynamic_gate.py has the check for that")
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     out_dir = Path(__file__).parent / "runs" / f"{stamp}-{args.label}"

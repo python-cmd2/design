@@ -60,6 +60,18 @@ MUTATIONS: list[tuple[str, str, str, str] | tuple[str, str, None, None]] = [
         "                pass\n                return result",
     ),
     (
+        "control_every_row_of_the_band_is_watched",
+        "a toolbar is present only while every one of its rows is",
+        "            if all(marker in self.row_text(y + offset)",
+        "            if any(marker in self.row_text(y + offset)",
+    ),
+    (
+        "control_rows_of_the_band_keep_their_order",
+        "each row of the toolbar is looked for in its own place",
+        "marker in self.row_text(y + offset) for offset, marker",
+        'marker in "".join(self.screen_text()) for offset, marker',
+    ),
+    (
         "control_cpr_uses_position_at_query_time",
         "CPR is answered during parsing from the live cursor",
         "        self.screen.write_process_input = self._on_process_input",

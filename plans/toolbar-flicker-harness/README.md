@@ -36,6 +36,15 @@ sources and do not update historical results. Use `measure.py legacy_app.py` for
 reserved continuity is expected to fail there. For `auto_app.py`, inspect margin operations to
 confirm which rendering path was selected.
 
+Set `HARNESS_RESERVED` to the number of rows `reserved_app.py` is to reserve, 1 if it is not set.
+With 2 or 3, every row has a marker of its own, and both gates ask every question of every row. With
+0 the application has no toolbar, and `dynamic_gate.py` is the control which checks that: nothing is
+painted, no scroll region is installed, and the toolbar's content is never asked for.
+
+```sh
+HARNESS_RESERVED=3 HARNESS_ROWS=40 uv run --project "$CMD2_REPO" python dynamic_gate.py reserved_app.py --label three-rows
+```
+
 `controls.py` is the harness's own test suite. **The measurements mean nothing if the controls are
 not passing.** Every control is mutation-checked: the mutation that should kill it has been applied
 and observed to kill it.
@@ -50,7 +59,7 @@ make check   # ruff (format and lint) and ty, with the document checks
 make test    # pytest: the controls, the mutation checks, the history self-test, cmd2_checkout.py
 ```
 
-`tests/` here runs the 23 controls one by one, runs `mutations.py` and requires every control to
+`tests/` here runs the 25 controls one by one, runs `mutations.py` and requires every control to
 fail under its own mutation, and checks first that each mutation's target text is still in `obs.py`.
 That last check matters because the formatter owns the layout of `obs.py`: when the code was first
 formatted, one target moved to another line and its mutation stopped applying. The tests do not
@@ -63,10 +72,10 @@ by hand.
 
 - `cmd2_checkout.py` — which cmd2 checkout and interpreter a run uses when it is not told.
 - `obs.py` — observation layer over pyte, plus the sequence auditor.
-- `controls.py` — 23 controls, including a systematic audit-vs-pyte boundary differential.
+- `controls.py` — 25 controls, including a systematic audit-vs-pyte boundary differential.
 - `mutations.py` — control-to-mutation mapping. For each control: what it claims, the mutation that
   breaks that claim, and the requirement that _that_ control fails. Run it after changing `obs.py`
-  or any control: `uv run --with 'pyte==0.8.2' python mutations.py` (expects 24/24 discriminating,
+  or any control: `uv run --with 'pyte==0.8.2' python mutations.py` (expects 26/26 discriminating,
   with one non-applicable sentinel control).
 - `measure.py` — PTY driver; writes a reproducible record per run to `runs/`.
 - `tbapp.py` — minimal cmd2 app; signals command completion out of band.
@@ -114,6 +123,10 @@ uv run --project "$CMD2_REPO" python functional.py --render reserved  # reserved
 uv run --project "$CMD2_REPO" python functional.py --render off       # reference: no toolbar
 uv run --project "$CMD2_REPO" python functional.py unfinished pager   # selected scenarios
 ```
+
+`--reserved-lines 2` or `3`, with `--render reserved`, runs the same scenarios with that many rows,
+each of which has to be in its place. `terminals/reserved_lines_tmux.py` drives the same application
+with one, two and three rows in a real tmux.
 
 The application adapts to the checkout: `enable_bottom_toolbar` where `cmd2.ToolbarMode` does not
 exist, `bottom_toolbar_mode` where it does. `--render off` is the reference run; a plain cmd2

@@ -9,6 +9,7 @@ It runs on every toolbar branch. `consolidated_toolbar` (PR #1745) and `main` af
     TB=0          disable the toolbar (the reference behavior of a plain cmd2 application)
     TBRENDER=...  legacy (default) or reserved, where `cmd2.ToolbarMode` exists
     TBMODE=multi  return a two-line toolbar
+    TBLINES=N     reserve N rows, and unless TBMODE says otherwise return as many lines (default 1)
     TBREFRESH=N   toolbar refresh interval in seconds (default 0.2; 0 disables the timer)
 """
 
@@ -24,11 +25,14 @@ import cmd2
 class App(cmd2.Cmd):
     def __init__(self):
         toolbar = os.environ.get("TB", "1") == "1"
+        self.lines = int(os.environ.get("TBLINES", "1"))
         enable: dict[str, Any]
         if hasattr(cmd2, "ToolbarMode"):
             # The reserved-row branches replaced the flag with a mode.
             mode = os.environ.get("TBRENDER", "legacy") if toolbar else "off"
             enable = {"bottom_toolbar_mode": mode}
+            if self.lines != 1:
+                enable["bottom_toolbar_reserved_lines"] = self.lines
         else:
             enable = {"enable_bottom_toolbar": toolbar}
         super().__init__(
@@ -53,7 +57,7 @@ class App(cmd2.Cmd):
                 pass
         if self.mode == "multi":
             return f"TOOLBAR one n={self.calls}\nTOOLBAR two"
-        return f"TOOLBAR n={self.calls}"
+        return "\n".join([f"TOOLBAR n={self.calls}", *(f"TOOLBAR row {row}" for row in range(2, self.lines + 1))])
 
     def do_slow(self, arg):
         """Print lines slowly."""

@@ -224,13 +224,27 @@ def audit_sequences(data: bytes) -> list[tuple[str, str]]:
     return findings
 
 
-class ObservedTerminal:
-    """A pyte screen that records toolbar presence after every screen operation."""
+def band_markers(marker: str, band_rows: int) -> list[str]:
+    """What each row of a toolbar of this height shows, from its first row down.
 
-    def __init__(self, rows: int, cols: int, marker: str, on_reply=None) -> None:
+    A toolbar of one row shows the marker. Each row of a taller one has a number after it, so that a
+    row which is lost, or drawn where another belongs, is not taken for the one which is still there.
+    """
+    if band_rows == 1:
+        return [marker]
+    return [f"{marker}{number}" for number in range(1, band_rows + 1)]
+
+
+class ObservedTerminal:
+    """A pyte screen that records toolbar presence after every screen operation.
+
+    The toolbar is present only while every one of its rows is.
+    """
+
+    def __init__(self, rows: int, cols: int, marker: str, on_reply=None, band_rows: int = 1) -> None:
         self.rows = rows
         self.cols = cols
-        self.marker = marker
+        self.markers = band_markers(marker, band_rows)
         self.screen = pyte.Screen(cols, rows)
         self.observations: list[tuple[str, bool, int | None]] = []
         self.cpr_replies: list[bytes] = []
@@ -351,9 +365,9 @@ class ObservedTerminal:
         return [self.row_text(y) for y in range(self.rows)]
 
     def marker_row(self) -> int | None:
-        """Row index displaying the toolbar marker, or None if it is not on screen."""
-        for y in range(self.rows):
-            if self.marker in self.row_text(y):
+        """Row index of the toolbar's first row, or None unless all of its rows are on screen, in order."""
+        for y in range(self.rows - len(self.markers) + 1):
+            if all(marker in self.row_text(y + offset) for offset, marker in enumerate(self.markers)):
                 return y
         return None
 

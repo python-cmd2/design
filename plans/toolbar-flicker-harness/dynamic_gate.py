@@ -20,6 +20,11 @@ zero. This gate adds the four questions the design asks specifically of *changin
 
 Continuity itself is still measured by the observer, so a run reports both.
 
+``HARNESS_RESERVED`` is how many rows the application reserves, 1 if it is not set. Every question is
+asked of each of them: a toolbar of three rows of which one stops updating fails. With 0 the
+application has no toolbar, and the run is the control which says so: nothing is painted, and no
+scroll region is ever installed.
+
 Run `controls.py` first. These numbers mean nothing if the observer's controls are failing.
 """
 
@@ -40,22 +45,25 @@ sys.dont_write_bytecode = True
 shutil.rmtree(Path(__file__).resolve().parent / "__pycache__", ignore_errors=True)
 
 from cmd2_checkout import default_cmd2_repo  # noqa: E402
-from measure import Driver, environment_manifest  # noqa: E402
+from measure import RESERVED, Driver, environment_manifest  # noqa: E402
+from obs import band_markers  # noqa: E402
 
 ROWS = int(os.environ.get("HARNESS_ROWS", "24"))
 COLS = int(os.environ.get("HARNESS_COLS", "100"))
-RESERVED = 1
 MARKER = "TOOLBARMARKER"
-STABLE_PREFIX = f"{MARKER} count="
+#: The unchanging half of each row, from the first one down
+STABLE_PREFIXES = [f"{marker} count=" for marker in band_markers(MARKER, max(1, RESERVED))]
 
 #: The first column whose content can differ between two consecutive frames: everything to
-#: its left is the unchanging half. One-based, as CUP counts.
-FIRST_CHANGING_COLUMN = len(STABLE_PREFIX) + 1
+#: its left is the unchanging half, which is as long on every row. One-based, as CUP counts.
+FIRST_CHANGING_COLUMN = len(STABLE_PREFIXES[0]) + 1
 
 #: Erases that would take the band with them, if emitted while the cursor is on it.
 _ERASE = re.compile(r"\x1b\[[0-9;]*[JKM]")
 _CUP = re.compile(r"\x1b\[(\d+);(\d+)H")
 _CPR_REPLY = re.compile(r"\x1b\[(\d+);(\d+)R")
+#: A scroll region being installed. The sequence without row numbers takes one away.
+_MARGINS = re.compile(r"\x1b\[\d+;\d+r")
 
 
 def band_rows() -> range:
@@ -63,24 +71,27 @@ def band_rows() -> range:
     return range(ROWS - RESERVED + 1, ROWS + 1)
 
 
-def count_in(text: str) -> int | None:
-    """Read the changing half out of a rendered band row.
+def count_in(band: list[str]) -> int | None:
+    """Read the changing half out of the rendered band.
 
-    :param text: the row as the terminal shows it
-    :return: the counter's value, or ``None`` if the row does not carry one
+    :param band: the band's rows as the terminal shows them
+    :return: the counter's value, or ``None`` if a row does not carry one or they differ
     """
-    match = re.search(rf"{re.escape(STABLE_PREFIX)}(\d+)", text)
-    return int(match.group(1)) if match else None
+    counts = set()
+    for prefix, text in zip(STABLE_PREFIXES, band, strict=True):
+        match = re.search(rf"{re.escape(prefix)}(\d+)", text)
+        counts.add(int(match.group(1)) if match else None)
+    return counts.pop() if len(counts) == 1 else None
 
 
-def paints_in_band(chunk: str) -> list[int]:
-    """Find the columns a chunk addressed on a reserved row.
+def paints_in_band(chunk: str) -> list[tuple[int, int]]:
+    """Find the cells a chunk addressed on the reserved rows.
 
     :param chunk: raw output emitted during one window
-    :return: the one-based columns of every cursor move into the band
+    :return: the one-based row and column of every cursor move into the band
     """
     rows = set(band_rows())
-    return [int(m.group(2)) for m in _CUP.finditer(chunk) if int(m.group(1)) in rows]
+    return [(int(m.group(1)), int(m.group(2))) for m in _CUP.finditer(chunk) if int(m.group(1)) in rows]
 
 
 def erases_in_band(chunk: str) -> list[str]:
@@ -118,6 +129,52 @@ def erases_in_band(chunk: str) -> list[str]:
     return found
 
 
+def write_record(out_dir: Path, script: str, driver: Driver, manifest: dict, result: dict) -> None:
+    """Keep what a run measured, what it measured it with, and everything the terminal was sent."""
+    sources = out_dir / "sources"
+    sources.mkdir(exist_ok=True)
+    here = Path(__file__).parent
+    for name in ("obs.py", "measure.py", "dynamic_gate.py"):
+        (sources / name).write_text((here / name).read_text())
+    app_source = Path(script)
+    if app_source.exists():
+        (sources / app_source.name).write_text(app_source.read_text())
+    manifest["harness_sources"] = sorted(f.name for f in sources.iterdir())
+
+    (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2))
+    (out_dir / "result.json").write_text(json.dumps(result, indent=2))
+    (out_dir / "raw_output.b64").write_text(base64.b64encode(bytes(driver.raw)).decode())
+    print(f"  record: {out_dir}")
+
+
+def disabled_control(driver: Driver, commands: list[str], result: dict) -> bool:
+    """Run an application whose toolbar has no lines, and require it to have no toolbar.
+
+    The application raises if the toolbar's content is asked for, which cmd2 reports on the terminal.
+
+    :return: whether every check passed
+    """
+    seen = driver.term.visible()
+    windows = []
+    for text in commands:
+        driver.term.reset_observations()
+        completed = driver.send_and_wait(text.encode() + b"\r")
+        seen = seen or any(present for _, present, _ in driver.term.observations)
+        windows.append({"command": text, "completed": completed})
+    driver.send_and_wait(b"quit\r")
+    driver.close()
+    raw = bytes(driver.raw).decode("latin-1")
+    checks = {
+        "all_windows_completed": all(window["completed"] for window in windows),
+        "nothing_was_painted": not seen,
+        "no_scroll_region_was_installed": not _MARGINS.search(raw),
+        "the_content_was_not_asked_for": "AssertionError" not in raw and "was asked for" not in raw,
+    }
+    result.update({"windows": windows, "checks": checks, "verdict": "PASS" if all(checks.values()) else "FAIL"})
+    print(f"  failing checks             : { {k: v for k, v in checks.items() if not v} or 'none' }  -> {result['verdict']}")
+    return all(checks.values())
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("script")
@@ -138,20 +195,27 @@ def main() -> int:
             "script": args.script,
             "input_schedule": commands,
             "reserved_rows": RESERVED,
-            "stable_prefix": STABLE_PREFIX,
+            "stable_prefixes": STABLE_PREFIXES,
         }
     )
 
     driver = Driver(args.script, out_dir / "completions.log")
     driver._drain(5.0)
 
-    band_row_index = ROWS - 1
     result: dict = {"status": "ok", "windows": []}
+    if RESERVED == 0:
+        passed = disabled_control(driver, commands, result)
+        write_record(out_dir, args.script, driver, manifest, result)
+        return 0 if passed else 1
+
+    def shown_band() -> list[str]:
+        return [driver.term.row_text(row - 1).rstrip() for row in band_rows()]
+
     visible = driver.term.visible()
-    startup_band = driver.term.row_text(band_row_index)
+    startup_band = shown_band()
     result["startup_visible"] = visible
     result["startup_band"] = startup_band
-    print(f"  band at startup            : {startup_band.strip()!r}")
+    print(f"  band at startup            : {startup_band}")
     if not visible:
         print("  PRECONDITION FAILED: nothing painted the band")
         result["status"] = "precondition-failed"
@@ -172,14 +236,16 @@ def main() -> int:
         chunk = bytes(driver.raw[start:]).decode("latin-1")
         gone = driver.term.disappearances(since_present=visible)
         visible = driver.term.visible()
-        band = driver.term.row_text(band_row_index)
+        band = shown_band()
         current_count = count_in(band)
-        columns = paints_in_band(chunk)
+        paints = paints_in_band(chunk)
+        columns = [column for _, column in paints]
         erases = erases_in_band(chunk)
 
         changed = previous_count is not None and current_count == previous_count + 1
-        # A paint that starts at the first differing column is a run, not a row rewrite.
-        partial = bool(columns) and min(columns) >= FIRST_CHANGING_COLUMN
+        # A paint that starts at the first differing column is a run, not a row rewrite. The
+        # counter is on every row, so every row has one.
+        partial = {row for row, _ in paints} == set(band_rows()) and min(columns) >= FIRST_CHANGING_COLUMN
         advanced += int(changed)
         partial_paints += int(partial)
         band_erases += erases
@@ -192,18 +258,17 @@ def main() -> int:
                 "completed": completed,
                 "disappearances": gone,
                 "visible_after": visible,
-                "band": band.rstrip(),
+                "band": band,
                 "count": current_count,
                 "count_advanced": changed,
-                "paint_columns": columns,
+                "paints": paints,
                 "paint_is_partial": partial,
                 "band_erases": erases,
             }
         )
         flag = "" if completed else "   COMPLETION TIMEOUT"
         print(
-            f"   {text}: count={current_count} advanced={changed} "
-            f"paint_columns={columns} erases={len(erases)} gone={len(gone)}{flag}"
+            f"   {text}: count={current_count} advanced={changed} paints={paints} erases={len(erases)} gone={len(gone)}{flag}"
         )
         if not completed:
             result["status"] = "incomplete-window"
@@ -255,20 +320,7 @@ def main() -> int:
         }
     )
 
-    sources = out_dir / "sources"
-    sources.mkdir(exist_ok=True)
-    here = Path(__file__).parent
-    for name in ("obs.py", "measure.py", "dynamic_gate.py"):
-        (sources / name).write_text((here / name).read_text())
-    app_source = Path(args.script)
-    if app_source.exists():
-        (sources / app_source.name).write_text(app_source.read_text())
-    manifest["harness_sources"] = sorted(f.name for f in sources.iterdir())
-
-    (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2))
-    (out_dir / "result.json").write_text(json.dumps(result, indent=2))
-    (out_dir / "raw_output.b64").write_text(base64.b64encode(bytes(driver.raw)).decode())
-    print(f"  record: {out_dir}")
+    write_record(out_dir, args.script, driver, manifest, result)
     return 0 if verdict == "PASS" else 1
 
 

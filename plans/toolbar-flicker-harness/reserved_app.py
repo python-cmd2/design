@@ -17,15 +17,23 @@ cannot pass by having a toolbar that stopped updating. `dynamic_gate.py` checks 
 
 The mode is forced rather than automatic on purpose. `auto` would fall back silently if a
 prerequisite were missing, and a gate that can pass by not testing the thing is not a gate.
+
+``HARNESS_RESERVED`` says how many rows to reserve, 1 if it is not set. Each row of a taller toolbar
+has a marker with its number and the counter, so that losing one of them, or not updating it, shows.
+With 0 there is no toolbar, and evaluating its content is an error.
 """
 
 import os
 import sys
+from typing import Any
 
 import cmd2
 from cmd2.plugin import CommandFinalizationData
 
 MARKER = "TOOLBARMARKER"
+LINES = int(os.environ.get("HARNESS_RESERVED", "1"))
+# Left out for one line, so that a checkout from before the setting existed can be measured too
+OPTIONS: dict[str, Any] = {} if LINES == 1 else {"bottom_toolbar_reserved_lines": LINES}
 
 
 class App(cmd2.Cmd):
@@ -34,6 +42,7 @@ class App(cmd2.Cmd):
             allow_cli_args=False,
             bottom_toolbar_mode=cmd2.ToolbarMode.RESERVED,
             refresh_interval=0.5,
+            **OPTIONS,
         )
         self.prompt = "app> "
         self._commands = 0
@@ -41,8 +50,12 @@ class App(cmd2.Cmd):
         self.register_cmdfinalization_hook(self._count_and_signal)
 
     def get_bottom_toolbar(self) -> str:
-        """The toolbar cmd2 renders: a fixed marker and a value that changes every command."""
-        return f"{MARKER} count={self._commands}"
+        """The toolbar cmd2 renders: on each line a fixed marker and a value that changes every command."""
+        if LINES == 0:
+            raise AssertionError("the content of a toolbar with no lines was asked for")
+        if LINES == 1:
+            return f"{MARKER} count={self._commands}"
+        return "\n".join(f"{MARKER}{number} count={self._commands}" for number in range(1, LINES + 1))
 
     def _count_and_signal(self, data: CommandFinalizationData) -> CommandFinalizationData:
         """Advance the counter, then report that the command finished.

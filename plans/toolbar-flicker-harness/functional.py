@@ -50,6 +50,7 @@ HERE = Path(__file__).resolve().parent
 APP = HERE / "functional_app.py"
 # Set in main(): whether the checkout bounds its wait for the toolbar's display to stop.
 HAS_BOUNDED_WAIT = False
+HAS_RESERVED_LINES = False
 # Set in main(): whether the checkout has the built-in pager (cmd2/pager.py).
 HAS_BUILTIN_PAGER = True
 
@@ -171,14 +172,17 @@ class Term:
 
 
 class Run:
-    def __init__(self, repo: str, render: str) -> None:
+    def __init__(self, repo: str, render: str, reserved_lines: int = 1) -> None:
         self.python = str(Path(repo) / ".venv" / "bin" / "python")
         self.render = render
         self.toolbar = render != "off"
+        self.reserved_lines = reserved_lines
         self.results: list[tuple[str, str]] = []
 
     def start(self, *, history: bool = False, **env: str) -> Term:
-        mode = {"TB": "0"} if not self.toolbar else {"TB": "1", "TBRENDER": self.render}
+        mode = {"TB": "0"}
+        if self.toolbar:
+            mode = {"TB": "1", "TBRENDER": self.render, "TBLINES": str(self.reserved_lines)}
         term = Term([self.python, str(APP)], env={**mode, **env}, history=history)
         if not term.wait_for("app>", 20):
             raise RuntimeError(f"the application did not start:\n{term.text()}")
@@ -191,9 +195,19 @@ class Run:
         print(f"  {status:5} {name}{'' if ok or detail == '' else f'  -- {detail}'}")
 
     def toolbar_check(self, name: str, term: Term) -> None:
-        """Check the toolbar is on the bottom row, where a toolbar is enabled at all."""
+        """Check the toolbar is on the bottom rows, where a toolbar is enabled at all."""
         if self.toolbar:
-            self.check(name, term.bottom().startswith("TOOLBAR"), repr(term.bottom()))
+            self.check(name, self.toolbar_painted(term), term.lines()[-self.reserved_lines :])
+
+    def toolbar_painted(self, term: Term) -> bool:
+        """Whether every row of the toolbar is where it belongs."""
+        first, *others = term.lines()[-self.reserved_lines :]
+        return first.startswith("TOOLBAR n=") and others == [f"TOOLBAR row {row}" for row in range(2, len(others) + 2)]
+
+    def stray_rows(self, term: Term) -> list[int]:
+        """The rows above the toolbar which show some of an old one."""
+        above = term.lines()[: -self.reserved_lines]
+        return [number for number, line in enumerate(above, 1) if line.startswith("TOOLBAR")]
 
 
 def scenario_basic(run: Run, tmp: str) -> None:
@@ -209,7 +223,7 @@ def scenario_basic(run: Run, tmp: str) -> None:
     while "slow done" not in term.text() and samples < 200:
         term.pump(0.05)
         samples += 1
-        missing += not term.bottom().startswith("TOOLBAR")
+        missing += not run.toolbar_painted(term)
     if run.toolbar:
         run.check(
             "toolbar on the bottom row at every sample during a command",
@@ -424,7 +438,7 @@ def scenario_resize(run: Run, tmp: str) -> None:
     term.wait_for("slow done", 6)
     term.pump(0.6)
     run.toolbar_check("toolbar on the new bottom row after a resize during a command", term)
-    stray = [number for number, line in enumerate(term.lines()[:-1], 1) if line.startswith("TOOLBAR")]
+    stray = run.stray_rows(term)
     run.check("no stale toolbar left behind after a resize", not stray, f"rows {stray}")
     term.close()
 
@@ -433,7 +447,8 @@ def scenario_minheight(run: Run, tmp: str) -> None:
     """Shrink an idle prompt below the reservation's two-usable-row floor and grow it back.
 
     Stage 4's recorded Windows defect was this sequence: at 3 rows the toolbar must be fully
-    painted on row 3 with the prompt above it, without Enter or Ctrl-L to repair it.
+    painted on row 3 with the prompt above it, without Enter or Ctrl-L to repair it. That is for
+    one reserved row. Each one more needs a terminal which is a row taller.
     """
     if not run.toolbar:
         print("  (skipped: needs a toolbar)")
@@ -444,19 +459,19 @@ def scenario_minheight(run: Run, tmp: str) -> None:
         if typed:
             term.send(typed)
             term.pump(0.3)
-        for rows in (2, 3, 4, 24, 3, 24):
+        too_short = run.reserved_lines + 1
+        for rows in (too_short, too_short + 1, too_short + 2, 24, too_short + 1, 24):
             term.resize(rows, 80)
             term.pump(1.2)
             lines = term.lines()
             prompt = any(line.startswith(f"app> {typed}".rstrip()) for line in lines)
-            if rows == 2:
-                run.check(f"prompt still visible at 2 rows, {state}", prompt, lines)
+            if rows == too_short:
+                run.check(f"prompt still visible at {rows} rows, {state}", prompt, lines)
                 continue
-            run.check(
-                f"toolbar painted on the bottom row at {rows} rows, {state}", lines[-1].startswith("TOOLBAR"), lines[-3:]
-            )
-            run.check(f"prompt above the toolbar at {rows} rows, {state}", prompt, lines[-3:])
-        stray = [number for number, line in enumerate(term.lines()[:-1], 1) if line.startswith("TOOLBAR")]
+            shown = lines[-run.reserved_lines - 2 :]
+            run.check(f"toolbar painted on the bottom row at {rows} rows, {state}", run.toolbar_painted(term), shown)
+            run.check(f"prompt above the toolbar at {rows} rows, {state}", prompt, shown)
+        stray = run.stray_rows(term)
         run.check(f"no stale toolbar left behind after growing back, {state}", not stray, f"rows {stray}")
         term.send("\x15noop\r")
         term.pump(0.8)
@@ -466,18 +481,20 @@ def scenario_minheight(run: Run, tmp: str) -> None:
 
 
 def scenario_multiline(run: Run, tmp: str) -> None:
+    known_in = () if HAS_RESERVED_LINES else ("reserved",)
     if not run.toolbar:
         print("  (skipped: needs a toolbar)")
         return
     wanted = ["TOOLBAR one", "TOOLBAR two"]
-    term = run.start(TBMODE="multi")
+    # Reserved rendering has as many rows as it is told to have, on a checkout where it can be told
+    term = run.start(TBMODE="multi", TBLINES="2" if HAS_RESERVED_LINES else "1")
     rows = term.lines()[-2:]
-    run.check("two-line toolbar at the prompt", [row[:11] for row in rows] == wanted, rows, known_in=("reserved",))
+    run.check("two-line toolbar at the prompt", [row[:11] for row in rows] == wanted, rows, known_in=known_in)
     term.send("slow 4\r")
     term.wait_for("line 2")
     term.pump(0.2)
     rows = term.lines()[-2:]
-    run.check("two-line toolbar during a command", [row[:11] for row in rows] == wanted, rows, known_in=("reserved",))
+    run.check("two-line toolbar during a command", [row[:11] for row in rows] == wanted, rows, known_in=known_in)
     term.close()
 
 
@@ -666,13 +683,19 @@ def main() -> int:
     parser.add_argument("scenarios", nargs="*", choices=[*SCENARIOS, []], help="default: all")
     parser.add_argument("--cmd2-repo", default=default_cmd2_repo())
     parser.add_argument("--render", choices=["legacy", "reserved", "off"], default="legacy")
+    parser.add_argument("--reserved-lines", type=int, choices=[1, 2, 3], default=1, help="with --render reserved")
     args = parser.parse_args()
+    if args.reserved_lines != 1 and args.render != "reserved":
+        parser.error("--reserved-lines needs --render reserved")
 
-    global HAS_BOUNDED_WAIT, HAS_BUILTIN_PAGER  # noqa: PLW0603
+    global HAS_BOUNDED_WAIT, HAS_BUILTIN_PAGER, HAS_RESERVED_LINES  # noqa: PLW0603
+    HAS_RESERVED_LINES = "bottom_toolbar_reserved_lines" in (Path(args.cmd2_repo) / "cmd2" / "cmd2.py").read_text(
+        encoding="utf-8"
+    )
     HAS_BUILTIN_PAGER = (Path(args.cmd2_repo) / "cmd2" / "pager.py").exists()
     toolbar_source = Path(args.cmd2_repo) / "cmd2" / "command_toolbar.py"
     HAS_BOUNDED_WAIT = "_SHUTDOWN_TIMEOUT" in toolbar_source.read_text(encoding="utf-8")
-    run = Run(args.cmd2_repo, args.render)
+    run = Run(args.cmd2_repo, args.render, args.reserved_lines)
     with tempfile.TemporaryDirectory() as tmp:
         for name in args.scenarios or SCENARIOS:
             print(f"{name}:")
@@ -682,7 +705,9 @@ def main() -> int:
                 run.check(f"scenario {name} ran to completion", False, repr(error))
 
     counts = {status: sum(1 for _, got in run.results if got == status) for status in ("PASS", "KNOWN", "FAIL")}
-    print(f"\n{counts['PASS']} passed, {counts['KNOWN']} known limitations, {counts['FAIL']} failed  (render={args.render})")
+    print(
+        f"\n{counts['PASS']} passed, {counts['KNOWN']} known limitations, {counts['FAIL']} failed  (render={args.render}, reserved lines={args.reserved_lines})"
+    )
     for name, status in run.results:
         if status != "PASS":
             print(f"  {status}: {name}")
