@@ -412,6 +412,19 @@ Stage 8 does not start until both are closed, by a fix or by an accepted and doc
 VT conhost is not a supported target for reserved rendering (maintainer, 2026-12-01), so step 3's
 "VT conhost if claimed" is settled: it is not claimed. Stage 8 documents it as unsupported.
 
+**Update 2026-12-23.** Both entry criteria are fixed in cmd2 PR #1912, together with D2 and D3, and
+are closed when it is merged. What was measured is in section 8 of
+[the Stage 7 record](2026-09-07-reserved-row-stage-notes/2026-12-22-stage7-reserved-lines.md). It
+leaves these for step 3:
+
+- **Repeat the measurements of #1815 in Windows Terminal and mintty**, with the window made shorter
+  while a command prints 200 lines a second and while its edge is dragged. The fix has tests, but no
+  before and after in a real Windows terminal, and mintty was not driven.
+- **Repeat D1's measurement in Windows Terminal**, with the resize 2 to 35 ms after Enter. The line
+  was lost in 14 of 60 runs there, so the four runs made since are too few to show that it is gone.
+- **Have a command clear the screen and reset the terminal** (`clear`, `tput reset`), in every
+  terminal. The toolbar has to be back at the next prompt. So far this was done in tmux.
+
 ## Execution commands and evidence discipline
 
 From the repository, before creating or modifying any Python files (including external Python
@@ -463,6 +476,16 @@ real-terminal evidence is an open gate, not a skipped PASS. If a gate fails, cor
 rerun affected evidence before proceeding.
 
 ## Immediate handoff
+
+**Update 2026-12-23, D1, D2, D3 and the Windows shrink fix.** At the maintainer's request all four
+went into PR #1912 with Stage 7, and not into PRs of their own. The PR was then reviewed and tested
+on macOS, Linux and Windows, which led to four further fixes. Its head is `5459941d`, all 30 checks
+pass, and it waits for the maintainer's review and for a merge commit into `reserved_row_toolbar`.
+Section 8 of
+[the Stage 7 record](2026-09-07-reserved-row-stage-notes/2026-12-22-stage7-reserved-lines.md) says
+what was done and what was seen, and revision 5 of the design has the behavior which changed. Next
+is Stage 8, whose section above has what these fixes add to it. D4, at the end of this plan, is new
+and open.
 
 **Update 2026-12-22, Stage 7.** `reserved_row_toolbar` is in draft PR #1911 into `main`, which had
 its first run of CI on Windows and Linux since Stage 6 and needed three small fixes (`8cf2563a`,
@@ -649,6 +672,9 @@ issues. Unlike the loose ends above, an item here can gate a stage, and says whi
 
 ### D1 — resizing just after a command line is submitted loses the typed line
 
+**Fixed on 2026-12-23 in PR #1912, commit `b2137b45`.** See "Cause and fix" below. The rest is as it
+was written before.
+
 Filed here and not as a GitHub issue because it does not affect `main` (maintainer, 2026-12-01):
 reserved rendering is on the `reserved_row_toolbar` branch only. Found while checking #1815. It is
 an entry criterion for Stage 8.
@@ -709,7 +735,25 @@ before Stage 8.
 Measurements are from #1815: its description, and finding 1 of
 https://github.com/python-cmd2/cmd2/pull/1815#issuecomment-6954604009.
 
+#### Cause and fix
+
+A frame which cannot be drawn is followed by another, except the one a prompt ends with. After a
+resize that last frame waited for the terminal to say where the prompt starts, or was dropped
+because it was laid out for the old size. The application had ended before it could be drawn again,
+so the command's output went on the prompt's row.
+
+The last frame is now drawn from where the renderer left the cursor, which a resize does not move
+away from the text it is in, and is attempted again if the terminal changes while it is made. The
+stray cursor report was a second fault: a request of the bridge's own was not among those a prompt
+waits for as it ends, so its reply could be left unread. It is counted now.
+
+Under tmux 3.8a on macOS, with Enter and the resize sent with no pause between them, the line was
+lost in 13 of 16 runs at `2973cf56` and in none of 16 with the fix.
+
 ### D2 — output from another thread while the built-in pager is open is lost
+
+**Fixed on 2026-12-23 in PR #1912, commit `65cb2cbc`.** See "The fix" below. The rest is as it was
+written before.
 
 Found in Stage 5 (disposition row 9), traced in Stage 6 by reading the code, not yet measured.
 Decided by the maintainer on 2026-12-01: hold such writes while the pager is open and write them to
@@ -744,7 +788,28 @@ the main screen after the pager closes, once, and before what the command prints
 the pager fails to start, and when the display is abandoned while paging. First, a measurement of
 today's behavior in tmux, since the description above is from reading.
 
+#### The fix
+
+What is written while the pager is open is kept, without making the thread wait, and is written in
+order once the last pager has closed: after the terminal is back on the main screen with its rows
+reserved, and before the command goes on. The same is done if the pager fails to open, if the
+reservation is given up meanwhile, and if the display stops on an error.
+
+It is not the third destination in `ToolbarStream.write` which is described above. The writer itself
+keeps the output (`OutputHold` in `cmd2/toolbar/managed_output.py`), inside the terminal
+transaction. No routing lock is involved, and nothing can be written between the last piece which
+was held and the first which is not. Every stream which reaches the terminal goes through that
+writer.
+
+The loss was measured in the classic Windows console at `2973cf56`, once the fix was written, and
+not in tmux beforehand as asked for above: another thread printed ten lines while the pager was
+open, and none of them was left when it had closed. With the fix all ten are there, in order, in
+that console and in Windows Terminal. The tests are in `tests/toolbar/test_held_output.py`.
+
 ### D3 — errors of reserved rendering are recorded and never shown
+
+**Fixed on 2026-12-23 in PR #1912, commit `d7f2777a`.** See "The fix" below. The rest is as it was
+written before.
 
 Found by the Stage 6 audit. Decided by the maintainer on 2026-12-01: show the error once when
 reserved rendering falls back to legacy rendering. Its own PR after Stage 6.
@@ -760,3 +825,62 @@ The fix is one consumer: where `Cmd` or `CommandToolbar` learns that the reserva
 the error and print it once with `perror`, outside the terminal lock and after the rows have been
 given back. Tests: a failed paint and a failed write each produce one message, on stderr, after the
 fallback, and none on a second fallback.
+
+#### The fix
+
+A reservation which is given up after an error says so once, after the rows have been given back:
+with `perror` while a command runs, and otherwise above the next main prompt.
+
+The description above is of the errors of the terminal. Those of the application's own
+`get_bottom_toolbar()` turned out to do more harm:
+
+- They were counted as failures of the terminal. Two in a row cost the application its reserved
+  rows, and one as the command loop started ended the loop. The rows and what they last showed are
+  now kept, the error is reported once in each command loop, and the toolbar is updated again as
+  soon as the method works.
+- With a toolbar which kept failing, the built-in pager never appeared, and the command waited for
+  its keys. The error now leaves the render as it does in legacy rendering, and the text is shown
+  another way.
+
+The tests are in `tests/toolbar/test_toolbar_errors.py`. The review of the PR found one more of this
+kind, in the prompt itself: a prompt or right prompt which raised every time could not be left, not
+even with Ctrl-C. It now ends with its error, as in legacy rendering (`6e69f503`).
+
+### D4 — classic Windows console: the toolbar is drawn below the visible part of the window
+
+Found on 2026-12-23 while testing PR #1912. It is older than the fixes in that PR. **Open.** The
+classic console (conhost) is not a supported target for reserved rendering, so this does not hold up
+Stage 8 unless the maintainer decides that it does. `AUTO` does choose reserved rendering there,
+which is the argument for a fix.
+
+#### What happens
+
+In a window with little in it, after the window is made taller and then shorter, the console goes on
+drawing in rows of its buffer which are below the part it shows. The toolbar, and sometimes the
+prompt, cannot be seen until there is enough output to fill the window. In one such session the
+window showed rows 1 to 30 of the buffer, and the toolbar was on row 38.
+
+#### Measured
+
+Sessions in which it happened, each with five resizes, in the classic console on Windows 11:
+
+| Rendering                                  | Sessions        |
+| ------------------------------------------ | --------------- |
+| Reserved, at `5459941d`, two runs          | 4 and 6 of 30   |
+| Reserved, with the four fixes, and without | 2 of 12 in each |
+| Legacy, in the two trees of the row above  | 0 of 24         |
+
+Taking the rows again as each prompt begins, which is new in the PR, makes no difference: 4 of 15
+sessions with it and 3 of 15 without. Neither a key, nor Enter, nor setting the window to the
+rectangle it already has (`SetConsoleWindowInfo`) brings the toolbar back.
+
+#### Not known
+
+The cause. #1815 lists faults of the same console which may be related: the toolbar's old row left
+below the window after a resize in the pager, and the toolbar below the window after its corner was
+dragged, the second in legacy rendering as well.
+
+#### Done when
+
+The cause is known and the toolbar and the prompt stay in view, or Stage 8 documents it with the
+rest of what is not supported in this console.

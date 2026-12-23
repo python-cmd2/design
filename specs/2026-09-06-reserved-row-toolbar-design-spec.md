@@ -1,6 +1,6 @@
 # Persistent bottom toolbar through reserved terminal rows
 
-Design specification — 2026-09-06; revision 4 — 2026-09-12
+Design specification — 2026-09-06; revision 4 — 2026-09-12; revision 5 — 2026-12-23
 
 Status: Stages 0–3 are complete; Stage 4 integration is implemented with its final gate open.
 Revision 3 discarded-frame recovery was completed in Stage 2b. Revision 4 records the
@@ -12,6 +12,12 @@ inspected: `~/src/python/cmd2`, commit `4740af4a86f1866de4fea1d36d9142870a282b24
 (`Add reserved-row scroll region with a margin-bounded erase`), initially clean working tree.
 Dependency baseline: prompt-toolkit 3.0.53 in the local environment and lockfile; project
 requirement currently permits later versions (`>=3.0.53`).
+
+Revision 5 records behavior which changed as Stages 5 to 7 were finished and their open defects were
+fixed, in cmd2 PR #1912. Each change is marked "Revision 5" where it applies: the renewal of the
+toolbar as a prompt begins and the errors of the content callback (§7.1), the last frame of a prompt
+(§7.2.1), the output of other threads while the pager is open (§9.1), and the size of the terminal
+before each write (§10).
 
 Revision basis: [review dated 2026-09-07](2026-09-07-reserved-row-spec-review.md), independently
 rechecked against the same checkout and installed dependency. See the
@@ -395,6 +401,15 @@ empty logical lines and pad unused rows with toolbar background styling. Compare
 clipping behavior; do not adopt native toolbar soft wrapping. A frame with the same cells and
 attributes produces no toolbar output.
 
+**Revision 5: the renewal.** There is one exception to that. As each prompt begins, the scroll
+region is installed again and the whole band is written once, whether or not its content changed. A
+command can clear the screen or reset the terminal, and a window on Windows can be made shorter and
+put back between two looks at its size. Either takes the toolbar or the region away with nothing to
+tell cmd2 of it, and writing only what changed would leave most of the toolbar missing until the
+next resize. Where the terminal has lost nothing, the same cells are written over themselves,
+without an erase, and nothing is seen of it. It is done once for each prompt and not as a command
+begins.
+
 For a changed frame, overwrite changed runs and pad newly empty tails using the toolbar background
 style. Do not clear a row or band before writing replacement text. Disable autowrap during a paint
 transaction so writing the last physical column cannot wrap into another row; restore the prior
@@ -410,6 +425,13 @@ If a callback intentionally returns empty content, that is an intentional visibi
 recorded separately from flicker. If evaluation raises, retain the last good frame, stop repeated
 failing updates, and report once through normal output above the toolbar. Commands must continue.
 Backend failure instead triggers safe release/fallback after quiescing the owner.
+
+**Revision 5: errors.** "Stop repeated failing updates" is not what is done. The callback goes on
+being called at each refresh, so that the toolbar is updated again as soon as it works. Its error is
+reported once in each command loop. It never counts as a failure of the terminal, so it cannot cost
+the application its reserved rows. Falling back after a failure of the backend is reported once as
+well, after the rows have been released. A report goes out with `perror` while a command runs, and
+otherwise above the next main prompt.
 
 ### 7.2 Atomic output transactions
 
@@ -532,6 +554,13 @@ The bridge owns the following recovery contract:
    `L_terminal` across callbacks. Do not starve managed command output to obtain a repaint. Resume
    input dispatch only with consistent renderer/layout state.
 
+**Revision 5: the last frame.** Items 4 to 7 count on there being another frame, and after the one a
+prompt ends with there is none. That frame is therefore attempted again at once if the terminal
+changes while it is made. After a resize it is drawn from where the renderer left the cursor, which
+a resize does not move away from the text it is in, and does not wait for a cursor report. Without
+this the line which was typed is lost. A frame which was given up because its preparation raised is
+not retried: the error goes to the caller, or to prompt-toolkit, as in legacy rendering.
+
 An exception during replay or flush is different from a pre-emission discard: some bytes/native
 operations may already have taken effect. Mark physical state unknown, retire the batch, quiesce the
 owner, and attempt bounded cleanup/reacquisition through the ownership protocol. Do not replay the
@@ -645,6 +674,12 @@ invalidate/reset only the prompt area and obtain fresh cursor accounting. Do not
 switch preserves margins or dimensions. Do not repaint a restored, unchanged marker unnecessarily if
 the backend proves it survived.
 
+**Revision 5: output of other threads.** What another thread writes while the pager is open is kept,
+without making the thread wait. It is written in order once the last pager has closed, after the
+reservation is back and before the command goes on. The same holds if the pager fails to open, if
+the reservation is given up meanwhile, and if the display stops on an error. Written at once it
+would go over the page, and be lost with the alternate screen.
+
 When output fits, print it normally inside the reserved area. `CommandToolbar.page()` must use `U`
 directly rather than subtracting toolbar height again from an already reduced size. Distinguish the
 pager's own help/search rows from the main toolbar reservation.
@@ -715,6 +750,12 @@ and obtain a fresh physical snapshot. Preserve visible text that will move into 
 remnants of the old toolbar without adding them to history, reestablish margins, publish virtual
 size, redraw toolbar, and reset prompt cursor accounting. Check the size again before resuming;
 retry a stale generation without publishing mismatched dimensions.
+
+**Revision 5: the size before each write.** A terminal sets its scroll region back to the whole
+screen when it is resized, and on Windows no signal says so. The writer of command output therefore
+looks at the size of the terminal within the transaction of each write, and does the above for a new
+size before it writes. Output which the terminal had taken before it was resized, and had not yet
+shown, is beyond reach.
 
 Width-only changes require a new generation and reclipping, but do not change configured `R`. Handle
 resize while commands are silent, while writes are queued, during a nested prompt, inside the pager,
@@ -1029,7 +1070,7 @@ gates have already passed.
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
 | Q1 — Windows                          | Qualify VT-capable Windows using the outer backend's flush and native geometry; retain legacy compatibility where the full mechanism is unproven (§11).                                                                              | Legacy fallback approved for this release on 2026-09-07; run Windows tests before integration commitment.         |
 | Q2 — content ownership                | Keep the existing application API/content source; `ToolbarPainter` owns formatted-cell layout, styling, newline layout, clipping, and padding (§5.2, §7).                                                                            | Resolve unusual formatted fragments and any interactive toolbar behavior through compatibility tests.             |
-| Q3 — repaint cadence                  | Use both existing refresh cadence and invalidation on the current UI owner; serialize paint with output, and emit nothing for unchanged cells (§7).                                                                                  | Prove ordering under output contention and free-threaded execution.                                               |
+| Q3 — repaint cadence                  | Use both existing refresh cadence and invalidation on the current UI owner; serialize paint with output, and emit nothing for unchanged cells, except for the renewal as each prompt begins (§7).                                    | Prove ordering under output contention and free-threaded execution.                                               |
 | Q4 — removed prompt-toolkit machinery | Add an alternative backend behind the existing API. Suppress native toolbar rendering only in reserved mode; retain baseline application lifecycle and input behavior. Split internal pause from public physical release (§5.2, §8). | Local bridge details must pass dependency-version contracts. No wholesale deletion of suspension or finalization. |
 | Q5 — multiple rows                    | Implement configured 0–3 lines in Stage 7; explicit newlines advance rows, excess width is clipped (§5.3, §7.1, §12.2).                                                                                                              | Validate each fixed count, tiny-terminal fallback/recovery and content-preserving relocation.                     |
 
