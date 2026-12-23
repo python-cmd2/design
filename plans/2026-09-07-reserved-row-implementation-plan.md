@@ -464,6 +464,14 @@ rerun affected evidence before proceeding.
 
 ## Immediate handoff
 
+**Update 2026-12-22, Stage 7.** `reserved_row_toolbar` is in draft PR #1911 into `main`, which had
+its first run of CI on Windows and Linux since Stage 6 and needed three small fixes (`8cf2563a`,
+`0545600f`, `b7e60b35`). All 32 checks pass at `b7e60b35`. Stage 7 is on `stage7-reserved-lines`,
+from that commit, in PR #1912 into `reserved_row_toolbar`, and waits for review. Its record is
+[the Stage 7 record](2026-09-07-reserved-row-stage-notes/2026-12-22-stage7-reserved-lines.md).
+`ToolbarMode` is kept as it was. Stage 7 went ahead of D2, D3, the Windows-shrink PR and D1, none of
+which it depends on. The last two are still entry criteria of Stage 8.
+
 **Update 2026-12-01, Stage 6.** Stage 6 is on `stage6-toolbar-organization`, draft PR #1849 into
 `reserved_row_toolbar` (which is at `dce9e99a`, with `main` through #1848). Its record is
 [the Stage 6 record](2026-09-07-reserved-row-stage-notes/2026-12-01-stage6-organization.md): the
