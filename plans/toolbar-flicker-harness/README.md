@@ -104,6 +104,11 @@ by hand.
   DECCKM, synchronized output, OSC titles) are reported but do not gate.
 - **Windows end on an observed command-completed signal**, written by a `cmdfinalization` hook to
   `CMD2_DONE_FILE` — never on a sleep. A missing signal fails the run with `incomplete-window`.
+- **The dynamic gate allows one repaint of the whole band in a window.** It requires that a paint
+  starts at the first cell which differs. The exception is the renewal, with which cmd2 takes the
+  rows again as a prompt begins: a paint of every row from its first column, straight after the
+  scroll region is installed. A second one in the same window fails, and so does a paint of the
+  whole band anywhere else. The record lists them as `renewals`.
 - **Each run records** the immutable cmd2 commit, uncommitted modifications and their diff, the
   imported cmd2 path, interpreter and dependency versions, geometry, input schedule, raw PTY output,
   CPR replies, per-window observations, and a copy of the harness and app sources used.
@@ -197,6 +202,11 @@ per window; inner helper calls credited with the outer operation's effect; and a
 observed against a later screen. Two further gaps were found after that: the `sharp` dispatch table
 was uninstrumented, and pyte's `debug` endpoint does not see every unapplied sequence. Each now has
 a control.
+
+On 2026-12-23 the dynamic gate was changed to allow for the renewal, which cmd2 PR #1912 added. A
+window without one is judged as before, so the results recorded until then still compare. cmd2 at
+`116e2c30`, which repainted the band three times for each command, fails under both rules, and
+`6e69f503`, which had no renewal, passes under both.
 
 ## Mutation-testing hygiene
 

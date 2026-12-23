@@ -10,7 +10,10 @@ zero. This gate adds the four questions the design asks specifically of *changin
    continuity result is unfalsifiable.
 2. **Only the changed cells were written.** The paint must address the first column that
    differs, not the start of the band. A full-row rewrite would pass a marker check while
-   being exactly the behaviour the differential painter exists to avoid.
+   being exactly the behaviour the differential painter exists to avoid. The one exception is the
+   renewal: as a prompt begins, cmd2 installs the scroll region again and writes the whole band
+   once, because a command can have cleared the screen or reset the terminal without cmd2 knowing.
+   It is recognized by following the installation of the region, and allowed once in a window.
 3. **Nothing erased the band.** No erase sequence may be emitted while the cursor is on a
    reserved row -- not an erase-to-end-of-line, not an erase-in-display, not a line delete.
    An erase followed by a rewrite is two visible states even when both land in one write.
@@ -64,6 +67,8 @@ _CUP = re.compile(r"\x1b\[(\d+);(\d+)H")
 _CPR_REPLY = re.compile(r"\x1b\[(\d+);(\d+)R")
 #: A scroll region being installed. The sequence without row numbers takes one away.
 _MARGINS = re.compile(r"\x1b\[\d+;\d+r")
+#: The paint which directly follows the installation of the region: the renewal as a prompt begins.
+_RENEWAL = re.compile(r"\x1b\[\d+;\d+r\x1b8(\x1b7.*?\x1b8)", re.DOTALL)
 
 
 def band_rows() -> range:
@@ -238,7 +243,8 @@ def main() -> int:
         visible = driver.term.visible()
         band = shown_band()
         current_count = count_in(band)
-        paints = paints_in_band(chunk)
+        renewals = [paints_in_band(paint) for paint in _RENEWAL.findall(chunk)]
+        paints = paints_in_band(_RENEWAL.sub("", chunk))
         columns = [column for _, column in paints]
         erases = erases_in_band(chunk)
 
@@ -246,6 +252,8 @@ def main() -> int:
         # A paint that starts at the first differing column is a run, not a row rewrite. The
         # counter is on every row, so every row has one.
         partial = {row for row, _ in paints} == set(band_rows()) and min(columns) >= FIRST_CHANGING_COLUMN
+        renewed_once = len(renewals) <= 1 and all(paint == [(row, 1) for row in band_rows()] for paint in renewals)
+        partial = partial and renewed_once
         advanced += int(changed)
         partial_paints += int(partial)
         band_erases += erases
@@ -262,13 +270,14 @@ def main() -> int:
                 "count": current_count,
                 "count_advanced": changed,
                 "paints": paints,
+                "renewals": renewals,
                 "paint_is_partial": partial,
                 "band_erases": erases,
             }
         )
         flag = "" if completed else "   COMPLETION TIMEOUT"
         print(
-            f"   {text}: count={current_count} advanced={changed} paints={paints} erases={len(erases)} gone={len(gone)}{flag}"
+            f"   {text}: count={current_count} advanced={changed} paints={paints} renewals={len(renewals)} erases={len(erases)} gone={len(gone)}{flag}"
         )
         if not completed:
             result["status"] = "incomplete-window"
