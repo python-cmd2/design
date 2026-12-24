@@ -131,3 +131,88 @@ terminals which reserved rendering is meant for.
   the window as well, and this fix does not touch legacy rendering.
 - A version of Windows other than this one. The fix rests on what `SetConsoleCursorPosition` does in
   conhost. In a version where it does not move the window, D4 would remain as it was.
+
+## 5. Update, later on 2026-12-24: dragging the window
+
+The checks which section 4 lists as not run were run, except for a person's look. VTE was the new
+terminal, and it had a fault which the others had hidden. It is fixed in `4e30ebf3`, in PR #1914.
+
+### What happened
+
+Dragging the edge of the window at an idle prompt erased the last 1 to 8 lines of output, or painted
+the toolbar over them. In VTE, up and down at 8 to 50 ms a row, it did so nearly every time, and at
+100 ms a row never. iTerm2 had it too, and Terminal.app, tmux and xterm did not. Legacy rendering
+does not have it, nor does an application with no toolbar.
+
+### The cause
+
+After a resize cmd2 asks where the cursor is, goes to that row by its number, and erases from there
+down to draw the prompt. The toolbar was painted at rows named by number too. A terminal takes on
+its new size at once, but reads what it was sent in batches, 10 to 15 ms apart in VTE. In a drag it
+has been resized again by then. A window which grows brings lines back from the scrollback and moves
+everything down, so the row of that number holds output.
+
+### The fix
+
+- The prompt is drawn on the row the cursor is on, with a carriage return, where the terminal has
+  just reported that row and nothing has been drawn since. The number is still used where the cursor
+  is known to be somewhere else, and on Windows, which does not report it.
+- The toolbar's rows are counted from the terminal's last row, which a row number past the end goes
+  to.
+- A full paint of the toolbar takes its rows again first, as a new prompt already did. A window made
+  shorter drops rows from the bottom, so output can be on the toolbar's rows by the time it is
+  painted. Taking them again makes room below the cursor.
+- The rows are also taken again as the prompt is erased, and when the cursor is reported to be on
+  one of them. A window resized and put back before cmd2 looked at its size seemed not to have
+  changed. The terminal had dropped the scroll region, and could have moved the prompt on to the
+  toolbar's row. The report of that row was refused, and the prompt was not drawn again until the
+  next key.
+
+A test replays drags on an emulated terminal which reads late. Each part of the fix was taken out of
+a copy of the tree in turn, and the tests caught each.
+
+### Before and after
+
+The window was resized a row at a time by a program, after numbered lines were printed. The screen
+and the scrollback were read afterwards, and every line ever printed was looked for. The script is
+not in this repository. These are the sessions in which output, the prompt or the toolbar was
+damaged or missing.
+
+| Terminal and movement                                                                       | `c508fd2b` | `4e30ebf3` |
+| ------------------------------------------------------------------------------------------- | ---------- | ---------- |
+| VTE, taller and back, and back and forth, 8, 16 and 30 ms a row, 3 rows of toolbar          | 18 of 18   | 0 of 18    |
+| iTerm2, back and forth, 8 and 16 ms a row, 1 and 3 rows                                     | 18 of 24   | 1 of 24    |
+| VTE, resized and put back at once, 1 row                                                    | 6 of 72    | 0 of 72    |
+| VTE, shorter and back, 16 and 50 ms a row, while a command prints 20 lines a second, 3 rows | 4 of 8     | 0 of 8     |
+
+Further movements with `4e30ebf3`: 0 of 60 in VTE with 1, 2 and 3 rows, 0 of 40 in tmux and xterm
+with 3, and 3 of 54 in iTerm2 with 1 and 3.
+
+### The rest of section 4
+
+With the code of `4e30ebf3`, unless it says otherwise:
+
+- **VTE** 0.70.6 (Debian 12): the scenario is 43 of 43. Resized as Enter was pressed, put back at
+  once, and cleared or reset, nothing was lost.
+- **byobu**, and iTerm2, Terminal.app and xterm with 2 or 3 rows, with a clear and a reset: clean.
+  The scenario is 43 of 43 in Terminal.app too.
+- **Windows**, with everything but the last item of the fix's list as it concerns the cursor's
+  report, which Windows does not send: 5,354 passed and 354 skipped in the suite. 125 of 128 checks
+  passed in the console host and Windows Terminal, resized and put back among them. The other 3 are
+  the window made shorter and put back at once at an idle prompt, as in section 2. In Windows
+  Terminal that failed in 6 of 8 without the fix.
+- **Legacy rendering in the console host** still has the fault of #1815 after a drag of the corner,
+  in 3 of 3.
+- **mintty** loses 8 lines when its window grows during output, with no toolbar too.
+- `make test` on macOS: 5,647 passed, 66 skipped. The harness passes as in section 2.
+  `dynamic_gate.py` had looked for the toolbar by the number of its row, found none, and now knows
+  both forms.
+
+### What is left
+
+- iTerm2 at 8 ms a row can still lose 1 to 3 lines above the prompt, now and then.
+- VTE, and now and then iTerm2, can mix a line or two with the text of the old toolbar if the window
+  is resized while a command prints some 200 lines a second.
+- In both cases the terminal has been sent the text and has not drawn it yet, which cmd2 cannot take
+  back. The documentation says so, under "Resizing the Terminal".
+- A person has not looked at any of this, nor dragged a window by hand.

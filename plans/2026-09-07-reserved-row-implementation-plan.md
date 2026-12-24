@@ -486,6 +486,14 @@ rerun affected evidence before proceeding.
 
 ## Immediate handoff
 
+**Update 2026-12-24, dragging the window.** The checks which the Stage 8 record had listed as not
+run were run, and found a fault: dragging the window's edge at the prompt erased output in GNOME
+Terminal's engine (VTE) and in iTerm2. It is fixed in PR #1914, whose head is `4e30ebf3`. What was
+wrong, what was changed and what is left is in section 5 of
+[the Stage 8 record](2026-09-07-reserved-row-stage-notes/2026-12-24-stage8-qualification.md). The
+order from here is one more automated review of PR #1914, its merge, a review of the whole feature
+in PR #1911, and then a person's look at it in real terminals.
+
 **Update 2026-12-24, Stage 8.** The first part of the stage is in PR #1914 into
 `reserved_row_toolbar`, whose head is `c508fd2b`, and waits for the maintainer's review. D4 is fixed
 there. The checks which a program can make have been run on all three systems, and
