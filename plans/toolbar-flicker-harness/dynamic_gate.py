@@ -69,6 +69,19 @@ _CPR_REPLY = re.compile(r"\x1b\[(\d+);(\d+)R")
 _MARGINS = re.compile(r"\x1b\[\d+;\d+r")
 #: The paint which directly follows the installation of the region: the renewal as a prompt begins.
 _RENEWAL = re.compile(r"\x1b\[\d+;\d+r\x1b8(\x1b7.*?\x1b8)", re.DOTALL)
+#: A move into the band which counts from the terminal's last row, past which its first number is.
+_FROM_LAST_ROW = re.compile(r"\x1b\[9999;(\d+)H(?:\x1b\[(\d+)A)?")
+
+
+def with_physical_rows(chunk: str) -> str:
+    """Name the row in each move which counts from the terminal's last one.
+
+    cmd2 named the row itself until its commit ``4e30ebf3``, and output of both kinds can be measured.
+
+    :param chunk: raw output emitted during one window
+    :return: the same output, with every move into the band as a row and a column
+    """
+    return _FROM_LAST_ROW.sub(lambda move: f"\x1b[{ROWS - int(move[2] or 0)};{move[1]}H", chunk)
 
 
 def band_rows() -> range:
@@ -238,7 +251,7 @@ def main() -> int:
         driver.term.reset_observations()
         start = len(driver.raw)
         completed = driver.send_and_wait(text.encode() + b"\r")
-        chunk = bytes(driver.raw[start:]).decode("latin-1")
+        chunk = with_physical_rows(bytes(driver.raw[start:]).decode("latin-1"))
         gone = driver.term.disappearances(since_present=visible)
         visible = driver.term.visible()
         band = shown_band()
