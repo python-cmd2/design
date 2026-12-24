@@ -425,6 +425,15 @@ leaves these for step 3:
 - **Have a command clear the screen and reset the terminal** (`clear`, `tput reset`), in every
   terminal. The toolbar has to be back at the next prompt. So far this was done in tmux.
 
+**Update 2026-12-24.** The automated checks were run on macOS, Linux and Windows at `f94903ae` and
+with the fix of D4, and are in
+[the Stage 8 record](2026-09-07-reserved-row-stage-notes/2026-12-24-stage8-qualification.md). Of the
+three items above, Windows Terminal is clean in all three, mintty was looked at and its scrollback
+not read, and clearing and resetting is still to be done in iTerm2, Terminal.app and xterm. The
+maintainer asked for D4 to be fixed if that took little code, and it did. So the documentation no
+longer calls VT conhost unsupported, which replaces the paragraph on it above. What a person has to
+look at, in step 3 and step 4, is still open.
+
 ## Execution commands and evidence discipline
 
 From the repository, before creating or modifying any Python files (including external Python
@@ -476,6 +485,13 @@ real-terminal evidence is an open gate, not a skipped PASS. If a gate fails, cor
 rerun affected evidence before proceeding.
 
 ## Immediate handoff
+
+**Update 2026-12-24, Stage 8.** The first part of the stage is in PR #1914 into
+`reserved_row_toolbar`, whose head is `c508fd2b`, and waits for the maintainer's review. D4 is fixed
+there. The checks which a program can make have been run on all three systems, and
+[the Stage 8 record](2026-09-07-reserved-row-stage-notes/2026-12-24-stage8-qualification.md) has
+them with what was not verified. Left before the stage closes: a person's look at it in real
+terminals, and the few automated checks which that record lists as not run.
 
 **Update 2026-12-23, D1, D2, D3 and the Windows shrink fix.** At the maintainer's request all four
 went into PR #1912 with Stage 7, and not into PRs of their own. The PR was then reviewed and tested
@@ -848,10 +864,13 @@ even with Ctrl-C. It now ends with its error, as in legacy rendering (`6e69f503`
 
 ### D4 — classic Windows console: the toolbar is drawn below the visible part of the window
 
-Found on 2026-12-23 while testing PR #1912. It is older than the fixes in that PR. **Open.** The
-classic console (conhost) is not a supported target for reserved rendering, so this does not hold up
-Stage 8 unless the maintainer decides that it does. `AUTO` does choose reserved rendering there,
-which is the argument for a fix.
+**Fixed on 2026-12-24 in PR #1914, commit `c508fd2b`.** See "The cause" and "The fix" below. The
+rest is as it was written before.
+
+Found on 2026-12-23 while testing PR #1912. It is older than the fixes in that PR. The classic
+console (conhost) is not a supported target for reserved rendering, so this does not hold up Stage 8
+unless the maintainer decides that it does. `AUTO` does choose reserved rendering there, which is
+the argument for a fix.
 
 #### What happens
 
@@ -884,3 +903,36 @@ dragged, the second in legacy rendering as well.
 
 The cause is known and the toolbar and the prompt stay in view, or Stage 8 documents it with the
 rest of what is not supported in this console.
+
+#### The cause
+
+conhost keeps two places in its buffer apart: the rows its window shows, and the rows which escape
+sequences address. The second ends at what its source calls the virtual bottom. When a resize
+rewraps the buffer, which a change of width does, `ResizeWithReflow` in
+[`src/host/screenInfo.cpp`](https://github.com/microsoft/terminal/blob/main/src/host/screenInfo.cpp)
+sets the virtual bottom to no less than the last row with anything on it. That row is the old
+toolbar's, on what was the last row of the taller window, and the window does not follow. Everything
+which cmd2 then draws at a row of the screen lands too far down.
+
+It was read in the console itself: the window showed rows 0 to 29 of the buffer while `ESC[H` went
+to row 8, and the toolbar was on row 37. Setting the window to the rectangle it already has does
+nothing, because `SetViewport` returns at once if nothing changes, before it moves the virtual
+bottom.
+
+Legacy rendering moves the cursor by steps from where it is and not to a row of the screen. The fix
+does not touch it, and whether it has the fault of #1815 for the same reason was not looked into.
+
+#### The fix
+
+`SetConsoleCursorPosition` has the window go to the rows which escape sequences address, and brings
+the two together. `PhysicalTerminal.show_drawn_part()` calls it, through prompt-toolkit's
+`win32_output.cursor_goto()`, with the position the cursor already has. That is done each time the
+reserved rows are measured, which is as they are first taken and after every resize, and as they are
+taken again for a prompt. Nothing changes where the two are together already, and an output without
+a `win32_output`, on every other system, is left alone.
+
+Dragging the corner of the window put the prompt and the toolbar out of view in 3 of 3 sessions
+without the fix, and in none of 3 with it. The measurements are in section 3 of
+[the Stage 8 record](2026-09-07-reserved-row-stage-notes/2026-12-24-stage8-qualification.md). The
+tests are `TestClassicConsoleWindow` in `tests/toolbar/test_terminal_display.py`, and one on
+prompt-toolkit's own classes in `tests/toolbar/test_prompt_toolkit_contracts.py`.
