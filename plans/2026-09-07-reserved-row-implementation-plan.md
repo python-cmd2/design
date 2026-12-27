@@ -1,25 +1,25 @@
 # Reserved-row toolbar implementation plan
 
-Date: 2026-09-07. Updated: 2026-09-12 for the post-integration investigations and multiline
-implementation. Status: Stages 0, 1, 2a, 2b and 3 are complete. PR #1758 was merged into
-`reserved_row_toolbar` at `f32770b0`. Stage 4 implementation is underway on
-`stage4-handoffs-integration`, created from that merge. New Stages 5–7 precede release
-qualification, now Stage 8. Stage 4's real-terminal transition gate remains open; see
-[the Stage 4 implementation record](2026-09-07-reserved-row-stage-notes/2026-09-12-stage4-implementation.md).
+Date: 2026-09-07. Updated: 2026-12-26.
 
-Authority:
-[design specification, revision 4](../specs/2026-09-06-reserved-row-toolbar-design-spec.md),
-[Review 2](2026-09-07-reserved-row-spec-review-2.md), and
-[review response](2026-09-07-reserved-row-spec-review-response.md). Revision 2 architecture was
-accepted; the focused revision 3 recovery work was completed with Stage 2b. The design's invariants
-and acceptance requirements govern this plan. Revision 4 aligns the design with the implemented API
-and adds the maintainer-requested post-integration stages. Historical reviews and captures retain
-their original numbering; their former Stage 5 qualification corresponds to Stage 8 here.
+**Status: all the stages are complete.** The feature is on `reserved_row_toolbar`, which is in
+[cmd2 PR #1911](https://github.com/python-cmd2/cmd2/pull/1911) into `main`, in review. No release
+has it yet. "Current state" below says what is left.
+
+The sections of the stages are as they were written before the work, with dated updates. What each
+stage did and found is in its record, in the [stage notes](2026-09-07-reserved-row-stage-notes/).
+
+Authority: the [design specification](../specs/2026-09-06-reserved-row-toolbar-design-spec.md),
+whose revision 6 describes the finished feature.
+[Review 2](2026-09-07-reserved-row-spec-review-2.md) and the
+[review response](2026-09-07-reserved-row-spec-review-response.md) are what the plan began from.
+Reviews and captures from before 2026-09-12 have the original numbering, in which Stage 5 is the
+qualification which is Stage 8 here.
 
 Original planning baseline inspected: `~/src/python/cmd2`, commit
-`4740af4a86f1866de4fea1d36d9142870a282b24`; working tree clean when this plan was prepared. Recheck
-before implementation. Installed prompt-toolkit source inspected at 3.0.53. Historical harness
-passes are evidence for the approach, not qualification of future code.
+`4740af4a86f1866de4fea1d36d9142870a282b24`; working tree clean when this plan was prepared.
+Installed prompt-toolkit source inspected at 3.0.53. Historical harness passes are evidence for the
+approach, not qualification of future code.
 
 ## Product decisions and remaining inputs
 
@@ -37,24 +37,24 @@ passes are evidence for the approach, not qualification of future code.
   against the current main session, before bridge binding; constructor validation rejects unknown
   modes.
 - `get_bottom_toolbar()` supplies content; dynamic `main_session.bottom_toolbar` assignments remain
-  supported. Reserved rendering remains experimental and not yet a supported configuration. Keep
-  disabled and redirected-output paths intact; an enabled toolbar also selects the built-in pager by
-  default. Stage 5 will investigate whether that pager and coupling remain worthwhile; no removal is
-  preapproved.
-- Initially qualify exactly prompt-toolkit 3.0.53. Retain the general `>=3.0.53` package
-  requirement. Do not impose a global exact pin or silently qualify later versions.
+  supported. Reserved rendering is experimental, and the user documentation says so. An enabled
+  toolbar also selects the built-in pager by default. Stage 5 kept that pager and repaired it.
+- `bottom_toolbar_reserved_lines`, 0 to 3 with a default of 1, says how many rows are reserved.
+- Exactly prompt-toolkit 3.0.53 is qualified. Retain the general `>=3.0.53` package requirement. Do
+  not impose a global exact pin or silently qualify later versions.
 - Windows validation sequence: GitHub CI, then the maintainer's coworker performs real-machine
-  probes. Repeat for primitives in Stage 1 and integrated behavior in Stage 8.
+  probes. This was done for the primitives in Stage 1 and again in Stages 4 and 5. In Stage 8 the
+  maintainer did it.
 - Before manual qualification, record Windows build, terminal versions, Python
   distribution/executable, actual selected input/output classes, launch command, and the original
   mintty pager reproduction. The maintainer coordinates the tester; the implementer supplies capture
   commands and the result template.
 - Modern Windows Terminal and the original mintty configuration remain required targets. Fallback
-  approval does not exempt these configurations from the specified qualification. VT conhost is a
-  qualification target if advertised as supported.
+  approval does not exempt these configurations from the specified qualification. VT conhost was not
+  to be supported at first. It is since D4 was fixed.
 
-Stages before 3 have closed. Changing the default from `ToolbarMode.OFF` to `ToolbarMode.AUTO`
-remains a separate explicit maintainer decision after Stage 8.
+Changing the default from `ToolbarMode.OFF` to `ToolbarMode.AUTO` is still a separate explicit
+decision of the maintainer.
 
 The maintainer has added three stages before release qualification: a pager investigation, code/test
 organization and simplification, and configurable zero-to-three reserved lines. The first two are
@@ -78,11 +78,24 @@ is the compatibility baseline.
 | 7     | Configurable 0–3 reserved toolbar lines                             | Public setting, fixed-height newline/clipping semantics, all-height lifecycle and geometry gates pass                              |
 | 8     | Backend/dependency qualification and opt-in release readiness       | Required integrated real-terminal results for the final code; documented support and rollback; separate default-promotion decision |
 
-The sequence and gates below record the original staged requirements; Stages 0 through 2b are now
-complete. Proceed sequentially for the remaining work. Stage 1 qualified primitives before Stage 2a
-production work; Stage 2b added the recovery and concurrency gates beyond Stage 2a geometry and
-adapter coverage. Each patch leaves legacy behavior usable, and intermediate patches do not expose
-an incomplete reserved mode as a supported public feature.
+All of them are complete. Each was merged into `reserved_row_toolbar`:
+
+| Stage | Pull request | Merged     | Commit     |
+| ----- | ------------ | ---------- | ---------- |
+| 1     | #1751        | 2026-09-09 | `cf2c2e6b` |
+| 2a    | #1756        | 2026-09-09 | `d67e9c00` |
+| 2b    | #1757        | 2026-09-10 | `cf008d14` |
+| 3     | #1758        | 2026-09-12 | `f32770b0` |
+| 4     | #1761        | 2026-11-14 | `54c3366f` |
+| 5     | #1815        | 2026-12-01 | `129b3413` |
+| 6     | #1849        | 2026-12-01 | `ebdc2afa` |
+| 7     | #1912        | 2026-12-23 | `45a740ea` |
+| 8     | #1914        | 2026-12-24 | `d99a4939` |
+
+The sequence and gates below record the original staged requirements. Stage 1 qualified primitives
+before Stage 2a production work; Stage 2b added the recovery and concurrency gates beyond Stage 2a
+geometry and adapter coverage. Each patch leaves legacy behavior usable, and intermediate patches do
+not expose an incomplete reserved mode as a supported public feature.
 
 ## Stage 1 — qualify primitives
 
@@ -403,7 +416,7 @@ publishing or promote the default.
 [the disposition record](2026-09-07-reserved-row-stage-notes/2026-12-01-stage5-dispositions-draft.md)).
 Stage 8 does not start until both are closed, by a fix or by an accepted and documented limit:
 
-- **D1, below under "Open defects in reserved rendering":** resizing just after a command line is
+- **D1, below under "Defects in reserved rendering":** resizing just after a command line is
   submitted loses the typed line.
 - **Windows Terminal: making the window shorter while a command prints fast** still prints a line
   over the old toolbar. Its own PR after Stage 6. Measurements are under "Found, not fixed here" in
@@ -433,6 +446,12 @@ not read, and clearing and resetting is still to be done in iTerm2, Terminal.app
 maintainer asked for D4 to be fixed if that took little code, and it did. So the documentation no
 longer calls VT conhost unsupported, which replaces the paragraph on it above. What a person has to
 look at, in step 3 and step 4, is still open.
+
+**Update 2026-12-26: Stage 8 is closed.** The maintainer did step 3 and step 4 by hand in ten
+terminals on macOS, Windows 11 and Ubuntu. It found two faults, which are fixed (#1924 and #1925),
+and one limit, which was accepted and is documented. Reviews of the whole feature led to #1919 and
+#1921. The results are in section 6 of
+[the Stage 8 record](2026-09-07-reserved-row-stage-notes/2026-12-24-stage8-qualification.md).
 
 ## Execution commands and evidence discipline
 
@@ -484,7 +503,40 @@ interpreter/backend details, artifact paths, unresolved failures and gate status
 real-terminal evidence is an open gate, not a skipped PASS. If a gate fails, correct that stage and
 rerun affected evidence before proceeding.
 
-## Immediate handoff
+## Current state
+
+**2026-12-26.** All the stages, D1 to D4 and the loose ends L1 to L4 are closed.
+`reserved_row_toolbar` is at `eb5fe516`, with `main` merged in up to #1918. It has had, since Stage
+8 was merged:
+
+| Change     | What it is                                                                                                           |
+| ---------- | -------------------------------------------------------------------------------------------------------------------- |
+| #1919      | Lines left unfinished above a prompt are kept, and a refused cursor report counts as an answer                       |
+| #1921      | Six findings of a review of the library code, among them an empty bar where the toolbar was taken away               |
+| #1924      | Output is kept apart from the toolbar while a window is dragged                                                      |
+| #1925      | The toolbar is highlighted over its whole width in mintty on Windows                                                 |
+| `91bcc52f` | The limit of a very fast drag in iTerm2 is documented                                                                |
+| `06c1efb7` | Three tests which failed now and then on a busy computer have the time they need                                     |
+| `cad0b0bc` | The temporary scripts for tests by hand are gone, `scripts/toolbar_inventory.py` among them (L2)                     |
+| `2bd2915a` | The changelog is shorter                                                                                             |
+| `eb5fe516` | The tests' comments no longer cite this repository's documents, which a reader of the code does not have beside them |
+
+At `cad0b0bc` all 34 checks of CI pass, and `make test` has 5,821 passed and 66 skipped on macOS.
+The two commits after it change only the changelog, and comments and class names in the tests.
+
+What is left:
+
+- The review of PR #1911, and its merge into `main`.
+- Whether `AUTO` becomes the default. That is the maintainer's decision, for a later release.
+- The qualification of each new prompt-toolkit release, when there is one. Until then `AUTO` renders
+  as `LEGACY` with it.
+
+The limits which are accepted are in §10 and §11 of the design. What was not tested is in section 6
+of [the Stage 8 record](2026-09-07-reserved-row-stage-notes/2026-12-24-stage8-qualification.md).
+
+### How it got here
+
+These are the earlier states, the newest first, each as it was written on its day.
 
 **Update 2026-12-24, dragging the window.** The checks which the Stage 8 record had listed as not
 run were run, and found a fault: dragging the window's edge at the prompt erased output in GNOME
@@ -631,11 +683,16 @@ code.
 
 ## Loose ends
 
+**All closed, 2026-12-26.** Each item says how.
+
 Work this body of changes has surfaced but deliberately not folded into a stage. None of it gates a
 stage; all of it should be closed before the feature reaches `main`. Each item says who found it and
 why it was left out, so a later reader does not have to reconstruct that.
 
 ### L1 — `test_send_to_paste_buffer` depends on the host clipboard
+
+**Fixed on 2026-09-11, commit `75e53343`.** The test has a clipboard of its own in memory. The rest
+is as it was written before.
 
 **Pre-existing defect, not caused by this work.** Found by the Stage 2a reviewer on 2026-09-09,
 whose run reported the test reading empty contents and failing again when rerun alone. It passes on
@@ -663,6 +720,9 @@ Verify by running the test with the clipboard empty, with it holding unrelated c
 
 ### L2 — remove `scripts/toolbar_inventory.py` before `main`
 
+**Done on 2026-12-26, commit `cad0b0bc`**, with its `.gitignore` entry and the two temporary
+examples `stage4_manual.py` and `stage5_pager_check.py`.
+
 Committed as a temporary diagnostic and promised for removal once Windows qualification finished.
 Qualification closed on 2026-09-09, but the remaining stages still need real-terminal runs (§5.4
 first placement, Stage 4 resize), so it was kept. PR #1751's description records that it should go
@@ -671,6 +731,9 @@ before the feature reaches `main`. Remove the script, its `.gitignore` entry for
 
 ### L3 — the suite is not encoding-clean
 
+**No longer so.** On 2026-12-26 the whole suite passed on macOS under `PYTHONUTF8=0 LC_ALL=C`
+without `-Xutf8`: 5,821 passed, 66 skipped. It was not run that way on Windows.
+
 Recorded in `2026-09-07-full-suite-failures-investigation.md`. Three tests fail under
 `PYTHONUTF8=0 LC_ALL=C` without `-Xutf8`, and did so before this branch existed. `make test` and CI
 both pass `-Xutf8`, so the failure only appears on a bare `pytest` invocation, and more widely on
@@ -678,6 +741,10 @@ Windows where the default encoding is a legacy code page. Worth its own issue: t
 depend on the invocation's encoding.
 
 ### L4 — two Windows cases still untested
+
+**Superseded.** The feature itself was tested in the console host, by a program and by hand, and not
+the probe. A buffer taller than its window was the cause of D4, which is fixed. The measurements are
+in [the Stage 8 record](2026-09-07-reserved-row-stage-notes/2026-12-24-stage8-qualification.md).
 
 From `2026-09-09-stage1-closure.md`, neither gating Stage 1:
 
@@ -689,7 +756,10 @@ From `2026-09-09-stage1-closure.md`, neither gating Stage 1:
   so qualifies nothing. Conhost is record-only under the approved compatibility fallback, but the
   run should be repeated for the record.
 
-## Open defects in reserved rendering
+## Defects in reserved rendering
+
+**All four are fixed.** What was found after Stage 8 was fixed at once, and is under "Current
+state".
 
 Defects of the feature itself which are not on `main`, and so are tracked here and not as GitHub
 issues. Unlike the loose ends above, an item here can gate a stage, and says which.

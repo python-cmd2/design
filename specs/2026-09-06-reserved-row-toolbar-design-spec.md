@@ -1,17 +1,23 @@
 # Persistent bottom toolbar through reserved terminal rows
 
-Design specification — 2026-09-06; revision 4 — 2026-09-12; revision 5 — 2026-12-23
+Design specification — 2026-09-06; revision 4 — 2026-09-12; revision 5 — 2026-12-23; revision 6 —
+2026-12-26
 
-Status: Stages 0–3 are complete; Stage 4 integration is implemented with its final gate open.
-Revision 3 discarded-frame recovery was completed in Stage 2b. Revision 4 records the
-maintainer-requested pager investigation, code/test organization and simplification, and
-configurable 0–3-line implementation before release qualification (now Stage 8). These future
-changes are specified, not implemented by this document. Legacy/non-VT Win32 compatibility fallback
-remains approved; native flicker-free legacy support remains separately scoped. Repository
-inspected: `~/src/python/cmd2`, commit `4740af4a86f1866de4fea1d36d9142870a282b24`
-(`Add reserved-row scroll region with a margin-bounded erase`), initially clean working tree.
-Dependency baseline: prompt-toolkit 3.0.53 in the local environment and lockfile; project
-requirement currently permits later versions (`>=3.0.53`).
+Status: implemented. All the stages of §14 are complete, and the feature is in
+[cmd2 PR #1911](https://github.com/python-cmd2/cmd2/pull/1911) into `main`, which is in review. No
+release has it yet. It is opt-in and experimental: the default is `ToolbarMode.OFF`, and to change
+that is a separate decision of the maintainer. Legacy/non-VT Win32 has compatibility rendering, as
+was approved, and native flicker-free legacy support remains separately scoped.
+
+This document was written before the code, and says why the code is as it is. What turned out
+differently is marked "Revision 5" or "Revision 6" where it applies, and what those say goes before
+the text around them. Words such as "must", "proposed" and "Stage 7 adds" are from before the work.
+
+The repository inspected for the first draft was `~/src/python/cmd2` at commit
+`4740af4a86f1866de4fea1d36d9142870a282b24`
+(`Add reserved-row scroll region with a margin-bounded erase`), with prompt-toolkit 3.0.53. Revision
+3 added the recovery of discarded frames. Revision 4 added the investigation of the pager, the
+organization of the code, and the configurable count of lines.
 
 Revision 5 records behavior which changed as Stages 5 to 7 were finished and their open defects were
 fixed, in cmd2 PR #1912. Each change is marked "Revision 5" where it applies: the renewal of the
@@ -19,12 +25,18 @@ toolbar as a prompt begins and the errors of the content callback (§7.1), the l
 (§7.2.1), the output of other threads while the pager is open (§9.1), and the size of the terminal
 before each write (§10).
 
+Revision 6 brings the document up to the finished feature, as of `cad0b0bc` on
+`reserved_row_toolbar`: which module has which part (§5.1), how rows are addressed after a resize
+(§5.3), lines left unfinished above a prompt (§5.4), a toolbar which is taken away, the last cell on
+Windows and special fragments (§7.1), what the lock's guard checks (§7.3), a window which is being
+dragged and the limits which remain (§10), what each backend turned out to do (§11), what `AUTO`
+requires (§12), the decisions which §12.2 left open, the tests (§13), the terminals tested (§13.4)
+and the state of every open item (§16).
+
 Revision basis: [review dated 2026-09-07](2026-09-07-reserved-row-spec-review.md), independently
 rechecked against the same checkout and installed dependency. See the
 [review response](2026-09-07-reserved-row-spec-review-response.md) for dispositions and
-qualifications. The maintainer has assigned Windows automated validation to GitHub CI and manual
-validation, after CI passes, to a coworker with Windows-machine access. No Windows PASS is inferred
-from that assignment.
+qualifications.
 
 ## 1. Decision and intended result
 
@@ -197,6 +209,25 @@ public API.
 | `ToolbarPainter`           | Evaluate formatted content in the active UI context, build cell rows, compare snapshots, write only changed runs and padded tails                                  |
 | `PromptToolkitBridge`      | Bind every relevant application and renderer to the adapter, suppress its native toolbar, wrap render/erase/clear transactions, restore bindings on release        |
 
+**Revision 6: where they are.** The components kept these names. They are in the internal package
+`cmd2/toolbar/`, with their tests in `tests/toolbar/`:
+
+| Module                     | What it has                                                                                                                    |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `terminal_display.py`      | `TerminalDisplay`, `PhysicalTerminal` and `Geometry`                                                                           |
+| `terminal_transaction.py`  | `TerminalLock`, the lock of §7.2, and its guard                                                                                |
+| `scroll_region.py`         | The escape sequences, as pure functions                                                                                        |
+| `reserved_output.py`       | `ReservedOutput`                                                                                                               |
+| `output_recorder.py`       | `RecordingOutput`, which records a frame while it is prepared                                                                  |
+| `prompt_toolkit_bridge.py` | `PromptToolkitBridge`                                                                                                          |
+| `toolbar_painter.py`       | `ToolbarPainter`                                                                                                               |
+| `managed_output.py`        | `SerializedTerminalWriter`, through which command output goes, and `OutputHold`, which keeps it while the pager is open (§9.1) |
+| `reserved_toolbar.py`      | `ReservedToolbar`, which has the parts above for one command loop                                                              |
+| `selection.py`             | What `AUTO` and `RESERVED` require (§12)                                                                                       |
+
+The public `ToolbarMode` is in `cmd2/toolbar_mode.py`. `cmd2/command_toolbar.py` and `cmd2/pager.py`
+serve legacy rendering too, and stayed where they were.
+
 Use composition around the actual output selected by prompt-toolkit. The new concrete
 `ReservedOutput(Output)` subclass must explicitly implement its abstract methods; `__getattr__`
 alone is not sufficient. This requirement applies to our adapter, not to inheritance by the wrapped
@@ -309,6 +340,19 @@ bottom from the native viewport/cursor data; do not merely change `get_size()`. 
 `scroll_buffer_to_prompt()` because it can move the viewport. A viewport-origin change invalidates
 the geometry generation even if width and height are unchanged.
 
+**Revision 6: rows after a resize.** A terminal takes on its new size at once, but reads what it was
+sent in batches. While its window is dragged it has often been resized again by the time it reads a
+move to a numbered row, and that row holds other text by then. So as few rows as possible are
+addressed by number:
+
+- After a resize the prompt is drawn on the row the cursor is on, with a carriage return, where the
+  terminal has just reported that row and nothing has been drawn since.
+- The toolbar's rows are counted up from the terminal's last row, which a row number past the end
+  goes to.
+- The reservation is installed again before a full paint of the toolbar, as the prompt is erased,
+  and when the cursor is reported to be on one of the reserved rows. The last is how a window which
+  was resized and put back between two looks at its size is noticed.
+
 ### 5.4 Initial placement and scrollback
 
 The prototype homes the cursor at startup; production must not copy that behavior over a populated
@@ -327,6 +371,14 @@ every region transaction.
 Resize or changing toolbar height needs a similar content-preserving relocation. It is a correctness
 gate, not permission to overwrite the rows newly assigned to the toolbar. Backend-specific terminal
 reflow prevents a single untested ANSI recipe from being assumed portable.
+
+**Revision 6: unfinished lines.** The first frame of a prompt deletes the whole row the cursor is
+on, and with it a line which something left there without a newline. A command's own output is
+followed as it is written, and the prompt starts on the row below such a line. Two cases are not
+seen that way: what another thread prints above the prompt, and what a command writes while its
+display does not run. The terminal is then asked where the cursor is, and a cursor which is not in
+the first column is in such a line. The first frame waits for the reply, but not for a terminal
+which is known not to reply. A Windows console says at once.
 
 ## 6. Erase contract and Output behavior
 
@@ -432,6 +484,18 @@ reported once in each command loop. It never counts as a failure of the terminal
 the application its reserved rows. Falling back after a failure of the backend is reported once as
 well, after the rows have been released. A report goes out with `perror` while a command runs, and
 otherwise above the next main prompt.
+
+**Revision 6: a toolbar which is taken away.** If the application sets `main_session.bottom_toolbar`
+to `None` while the loop runs, the rows are blank and stay reserved, and show the toolbar again when
+it is given back. A callback which returns `None` has a blank bar in the toolbar's style.
+
+**Revision 6: the last cell on Windows.** A space in the last column of the toolbar's last row is
+written as a no-break space there. The reason is in §11.
+
+**Revision 6: special fragments.** Zero-width escape fragments are dropped. The text and style of a
+fragment with a mouse handler are shown and its handler is dropped, since the rows are outside
+prompt-toolkit's mouse map. A control character is shown in caret notation and not sent. Carriage
+returns are dropped, and tabs become spaces.
 
 ### 7.2 Atomic output transactions
 
@@ -607,6 +671,15 @@ and measure their duration for diagnostics. A slow-I/O diagnostic does not inter
 prove zero blocking. Do not turn the review's phrase “blocks on anything” into an impossible
 guarantee. Named rule-violation tests and a blocked-sink test are specified in §13.2.
 
+**Revision 6: what is enforced.** `assert_no_terminal_transaction()` is called before a frame is
+prepared, committed or recovered, before the cursor's position is asked for, before the toolbar's
+content is evaluated, and before the user is told of an error. It raises
+`TerminalTransactionViolationError`. The other half of this section, a check that no lock is taken
+while the terminal is held, was built in Stage 2b and removed in PR #1921: only tests had ever used
+it, so it showed nothing about the application. That rule is kept by how the code is written.
+`ToolbarStream.write` gives up its routing lock before it writes, and the docstring of
+`terminal_transaction.py` says that nothing checks this.
+
 ## 8. Ownership state machine and ordinary transitions
 
 Reservation state and input ownership are distinct. `Reserved` may have prompt, command, or
@@ -757,6 +830,27 @@ looks at the size of the terminal within the transaction of each write, and does
 size before it writes. Output which the terminal had taken before it was resized, and had not yet
 shown, is beyond reach.
 
+**Revision 6: a window which is being dragged.** iTerm2 changes its screen, and drops the scroll
+region, at each step of a drag, but tells of the new size only about every 0.2 seconds. The size
+before a write can therefore be out of date. For half a second after a resize is noticed, each write
+clears the toolbar away first, has the whole screen, and has the region and the toolbar put back
+after it, all in one transaction. Outside that half second nothing is different. It is not done
+where the command has saved the cursor, whose place it would take, or is in the middle of an escape
+sequence which it writes in pieces. The toolbar is not painted in those two cases either.
+
+**Revision 6: limits which remain.** They come from what the terminal has been sent and has not
+drawn yet when it is resized. The user documentation has them, under "Resizing the Terminal":
+
+- A resize during very fast output, some 200 lines a second, can mix a few lines with the text of
+  the old toolbar. Seen in VTE.
+- A corner dragged so fast that the window gets much shorter in one step can leave a copy of the
+  toolbar in the output, and lose a line or two of it. Seen in iTerm2 only. The maintainer accepted
+  this one on 2026-12-26 rather than add code for it.
+- A very fast drag can erase the last lines above the prompt. Rare, and seen in iTerm2 only.
+- A display of several progress bars can leave copies of its bars when the window gets much shorter.
+- On Windows, a window made shorter and put back almost at once at an idle prompt can be without its
+  toolbar until the next prompt.
+
 Width-only changes require a new generation and reclipping, but do not change configured `R`. Handle
 resize while commands are silent, while writes are queued, during a nested prompt, inside the pager,
 and while externally suspended. While suspended, record invalidation and wait to reacquire; do not
@@ -803,6 +897,26 @@ successful cmd2 run on conhost. See
 | Legacy `Win32Output` without usable VT scrolling           | Compatibility mode initially                                                           | Verify unchanged behavior; do not inject raw DECSTBM into this backend                                     |
 | ConEmu or custom Output                                    | Qualify explicitly or compatibility mode                                               | No broad `hasattr(write_raw)` or `TERM`-only support decision                                              |
 | Dummy/plain-text/non-TTY                                   | Existing non-toolbar path                                                              | No control sequences, worker, or changed redirected output                                                 |
+
+**Revision 6: what they turned out to do.**
+
+| Backend family                               | Outcome                                                                                                        |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| POSIX `Vt100_Output`                         | Reserved. The exception is a `TERM` of `dumb` or `unknown`, which has compatibility rendering.                 |
+| `Windows10_Output`, in every terminal        | Reserved: Windows Terminal, the console host and mintty. It is one backend, and cmd2 does not tell them apart. |
+| Legacy `Win32Output`, ConEmu, custom outputs | Compatibility rendering. None of them was qualified.                                                           |
+| Dummy, plain text, not a terminal            | No toolbar and no control sequences, as before.                                                                |
+
+- **The console host** keeps the rows which its window shows apart from those which escape sequences
+  address, and a resize which rewraps its buffer can part the two. cmd2 sets the cursor's position
+  with the console's own call, to where it already is, and the window follows. This is D4 in the
+  implementation plan.
+- **mintty** shows a program through the pseudo console of Windows, which does not pass the scroll
+  region on. It scrolls the whole window for each line of output and sends the window's last row
+  again. It skips the spaces which that row ends in, even in reverse video, so the bar ended after
+  its text. The no-break space of §7.1 is what it does not skip. It still sends the toolbar again
+  for each line, so the toolbar can flicker there while a command prints, and cmd2 cannot prevent
+  that.
 
 For a native implementation, bounded erase is only half the problem: ordinary scrolling must also
 avoid the toolbar while maintaining native history. A native rectangular clear alone does not
@@ -852,6 +966,13 @@ release/fallback and later reacquisition, not a permanent qualification failure.
 unchanged; default promotion requires a separate maintainer decision after Stage 8. This supersedes
 the original proposed legacy default.
 
+**Revision 6: what `AUTO` requires.** All of these, or it renders as `LEGACY`: a qualified
+prompt-toolkit (§12.1); an output of the first two rows of the table of outcomes in §11; input and
+output which are a terminal; a terminal which can be asked for its cursor; a configured toolbar,
+with prompt-toolkit's own in the session's layout; and no other cmd2 application in the process
+which has rows reserved and whose command started this one. `RESERVED` raises a `ValueError` which
+names the one that is not met. All four modes were kept.
+
 Stage 7 adds the count contract in §12.2. Keep explicit mode selection as the baseline until an
 evidence-based decision establishes whether AUTO alone provides sufficient diagnostics and rollback.
 The request to investigate simplification does not authorize silently deleting compatibility
@@ -881,6 +1002,10 @@ preparation/commit, clear, and lifecycle contract tests pass, the continuity/his
 and backend-sensitive changes receive the required Windows/manual qualification. Failed candidate
 qualification leaves the current supported set intact; it cannot silently expand reserved-mode
 support.
+
+**Revision 6.** The set is still exactly `{3.0.53}`, and the newest release is still 3.0.53. The
+main CI jobs install the newest qualified version. The `prompt-toolkit-lanes` job tests any other
+qualified version, and the newest release as a candidate if it is not in the set.
 
 No new runtime dependency is proposed. Existing prompt-toolkit supplies formatting and terminal
 interfaces. The existing `pyte` harness remains development-only; use `uv run --with 'pyte==0.8.2'`
@@ -915,6 +1040,11 @@ integration suites for cross-module behavior. Paths in earlier sections describe
 responsibilities, not an obligation to retain the original flat module layout. Update active harness
 imports and evidence mappings without rewriting historical captures.
 
+**Revision 6: how these were decided.** The modes stayed beside the count, and `ToolbarMode` was not
+changed. The embedded pager was kept and repaired: it uses the alternate screen in reserved
+rendering as in legacy rendering. The toolbar's internal code moved to `cmd2/toolbar/`, as §5.1
+says. The setting is `bottom_toolbar_reserved_lines`, with the contract above.
+
 ## 13. Verification and acceptance
 
 Stage 7 repeats the following geometry, painter and lifecycle gates at R=1, 2 and 3; R=0 is a
@@ -941,6 +1071,15 @@ Specify these named regressions (future test names, not tests run in this revisi
 | `test_cpr_uses_row_one_coordinate_contract`               | Valid row `r` yields exactly `U-r+1`; a top-offset mutation without translation fails.                                                                                                                                                                                                |
 | `test_windows_outer_output_owns_geometry_and_flush`       | A test double with native positive geometry and inner `Size(0,0)` verifies only outer geometry/flush are used. Verify delegation and native available-height calls on real Windows in its CI lane.                                                                                    |
 | `test_reserved_output_preserves_existing_backend_methods` | Prior method identities survive nested acquisition/release and exceptions; size refresh occurs on reactivation.                                                                                                                                                                       |
+
+**Revision 6.** The tests of the CPR rows have these names. The other three rules are covered by
+tests named otherwise:
+
+| Rule above                                                | Tests                                                                                                                                                                |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `test_one_usable_row_releases_reservation`                | `test_a_resize_below_the_floor_and_back_reacquires_the_reservation`, `test_a_terminal_too_short_to_reserve_still_runs`, `test_accepts_the_two_usable_row_floor`      |
+| `test_windows_outer_output_owns_geometry_and_flush`       | `test_geometry_comes_from_the_outer_object_not_the_inner_stub`, `test_flush_goes_through_the_outer_object`; on Windows itself, `test_geometry_is_delegated_natively` |
+| `test_reserved_output_preserves_existing_backend_methods` | `test_the_backend_is_the_same_object_with_the_same_methods_afterwards`                                                                                               |
 
 For erase-down, verify cell contents and attributes above, inside, and below the target region,
 including nonzero-column prefixes and cursor-outside-region behavior. Test every renderer erase
@@ -972,6 +1111,10 @@ serialization and lack of deadlock. A timing sleep is not evidence that the race
 | `test_partial_commit_failure_does_not_replay_frame`        | Fail after selected replay operations and at final flush. No stale baseline publication, duplicated output, or blind retry; unknown-state cleanup occurs and failed cleanup prevents further reserved emission.                                                                                            |
 | `test_repeated_invalidation_yields_to_managed_output`      | Deterministic repeated generation changes coalesce redraws, allow managed output to progress, and eventually render after contention ends without recursion or a busy retry loop.                                                                                                                          |
 | `test_paint_preserves_transaction_order_with_blocked_sink` | Deliberately block a fake physical sink, then schedule command output and a paint. No second transaction interleaves, no higher-level lock is held by the blocked writer, and external test control can release the sink. This verifies ordering under real I/O backpressure, not a zero-blocking claim.   |
+
+**Revision 6.** All but the first two exist under these names. Of the first,
+`test_assert_no_terminal_transaction_names_the_operation` covers the guard, and there is no test for
+each kind of wait. The second went with the check it was for (§7.3).
 
 Barriers and watchdogs belong in the test driver outside the production transaction; injecting a
 test barrier _inside_ production paint code would itself violate the rule. Capture which mutation
@@ -1018,6 +1161,14 @@ terminal, Windows Terminal, the original mintty environment, and VT conhost if c
 Include both short and tall viewports, multiline and wide-character toolbars, long output, nested
 prompts, paging, resize, suspend/resume, and clean shell return.
 
+**Revision 6: what was done.** The maintainer used `AUTO` by hand on 2026-12-26 in iTerm2,
+Terminal.app, tmux, VS Code and Warp on macOS, in Windows Terminal, the console host and mintty on
+Windows 11, and in GNOME Terminal and Ptyxis on Ubuntu. Flicker was reported in none but mintty,
+where some was seen and Windows causes it (§11). byobu and xterm were driven by a program and not by
+hand. Whether this mintty is set up as the one of the original report is not known. Versions, steps
+and results are in
+[the Stage 8 record](../plans/2026-09-07-reserved-row-stage-notes/2026-12-24-stage8-qualification.md).
+
 For Windows the confirmed sequence is GitHub CI, then manual validation by the maintainer's coworker
 (§11.1), first for primitive qualification and later for the complete integration. Record unresolved
 machine/terminal/launch details before the applicable run. CI green and an assigned coworker are
@@ -1040,6 +1191,10 @@ run `make check`, `make test`, and `make docs-test`. These commands were not nee
 external Markdown specification, and no code or documentation-build success is claimed here.
 
 ## 14. Implementation sequence and decision gates
+
+**Revision 6: all of these are complete.** Stage 1 is cmd2 PR #1751, 2a is #1756, 2b is #1757, 3 is
+#1758, 4 is #1761, 5 is #1815, 6 is #1849, 7 is #1912 and 8 is #1914, each merged into
+`reserved_row_toolbar`. The table is as it was written before the work.
 
 | Stage                               | Deliverable                                                                                                                                                     | Exit criterion                                                                                                                                                                                           |
 | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1076,22 +1231,21 @@ gates have already passed.
 
 ## 16. Remaining decisions and recorded resolutions
 
-| Item                                                                            | Status / owner                                                                                                                                                    | Consequence                                                                                                                                                      |
-| ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Legacy Win32 fallback versus a universal Windows guarantee                      | **Resolved by maintainer on 2026-09-07:** compatibility fallback accepted for this release; current rendering and possible flicker remain on legacy/non-VT Win32. | Native flicker-free legacy support is deferred to separately scoped work. Stage 1 still requires primitive evidence; this approval does not qualify any backend. |
-| Windows validation execution                                                    | **Resolved by maintainer:** GitHub CI, then a coworker with a Windows machine performs manual tests.                                                              | Use this workflow for Stage 1 primitives and Stage 8 integration.                                                                                                |
-| Windows environment inventory                                                   | Maintainer/coworker to record Windows build, terminal versions, backend/Python selection, and original mintty launch command.                                     | Required before the applicable manual qualification; do not infer configurations from the shell's name.                                                          |
-| Helper fate, stage split, two-row floor, lock rule, CPR hazard, Windows wrapper | R1–R6 incorporated in §§5–7, 11, 13–14.                                                                                                                           | No alternative helper mechanism remains undecided; implementation still needs its stated gates.                                                                  |
-| Dependency contract versions                                                    | Decided in §12.1: initial qualified set is exactly `{3.0.53}` with explicit candidate qualification.                                                              | No silent support expansion or unrelated global dependency pin.                                                                                                  |
-| Initial release default                                                         | Current API defaults to OFF; Stage 7 preserves opt-in behavior. Maintainer approval is required for later default promotion.                                      | Do not present opt-in availability as automatic resolution for existing applications.                                                                            |
-| Formatted/multiline edge behavior                                               | Reviewer/implementer to confirm mouse/zero-width fragments and tiny-viewport clipping (§7).                                                                       | Core multiline support stays in scope.                                                                                                                           |
-| Discarded-frame recovery                                                        | Revision 3 adopts full repaint plus explicit cursor/mode resynchronization (§7.2.1); Stage 2b implementation and recovery gate are complete.                      | No fifteen-field snapshot rollback and no baseline-only recovery guarantee.                                                                                      |
-| Backend and commit primitives                                                   | Implementer to prove cursor, state, initial/resize placement, and staged-renderer recovery contracts.                                                             | Experiments/tests remain acceptance work, not facts inferred from the old helper.                                                                                |
+| Item                                                                            | Status / owner                                                                                                   | Consequence                                                                                         |
+| ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Legacy Win32 fallback versus a universal Windows guarantee                      | **Resolved by the maintainer on 2026-09-07:** compatibility fallback accepted for this release.                  | Legacy/non-VT Win32 can flicker. Native flicker-free support there would be separately scoped work. |
+| Windows validation execution                                                    | **Done.** GitHub CI, then tests by hand, first by a coworker of the maintainer and at the end by the maintainer. | None.                                                                                               |
+| Windows environment inventory                                                   | **Recorded** with the results of each stage.                                                                     | The original mintty launch configuration was not compared with the one tested.                      |
+| Helper fate, stage split, two-row floor, lock rule, CPR hazard, Windows wrapper | **Done.** R1–R6 are implemented (§§5–7, 11, 13–14).                                                              | The lock rule is only partly checked by code (§7.3).                                                |
+| Dependency contract versions                                                    | **Decided in §12.1:** exactly `{3.0.53}`.                                                                        | Each new prompt-toolkit release needs its own qualification before `AUTO` reserves rows with it.    |
+| Initial release default                                                         | **`ToolbarMode.OFF`.** To promote `AUTO` is open, and the maintainer's decision.                                 | Existing applications do not get reserved rendering by upgrading.                                   |
+| Formatted/multiline edge behavior                                               | **Resolved** (§7.1): zero-width escapes and mouse handlers are dropped, and lines are clipped.                   | A toolbar with mouse handlers shows its text, and clicking it does nothing.                         |
+| Discarded-frame recovery                                                        | **Done** in Stage 2b: full repaint with explicit cursor and mode resynchronization (§7.2.1).                     | None.                                                                                               |
+| Backend and commit primitives                                                   | **Done**, and tested in Stages 1, 2a, 2b, 4 and 8.                                                               | What cannot be prevented is under the limits in §10.                                                |
 
-The revision addresses all six numbered review requests. Architecture review, product policy,
-primitive qualification, and release qualification remain separate decisions. No repository
-implementation or test-run success is claimed by this revision.
+The architecture review, the product policy, the qualification of the primitives and that of the
+release were separate decisions, and each has been made. What is left is the review and the merge of
+PR #1911.
 
-Revision 3 implementation sequencing is detailed in
-[the implementation plan](../plans/2026-09-07-reserved-row-implementation-plan.md). The plan does
-not close Stage 1 or authorize a release.
+[The implementation plan](../plans/2026-09-07-reserved-row-implementation-plan.md) has the stages in
+detail, what each found, and the current state.

@@ -68,8 +68,7 @@ PR changes, not deferrals, so they are not in the table.
 - The three items against `main` are issues #1845 (`more` under the UTF-8 code page), #1846 (escape
   sequences from `more` in the legacy console) and #1847 (`read_secret()` and a pasted newline).
 - The resize just after a command line is submitted is not on `main`, so by the maintainer's rule it
-  is in the implementation plan and not a GitHub issue: D1 under "Open defects in reserved
-  rendering".
+  is in the implementation plan and not a GitHub issue: D1 under "Defects in reserved rendering".
 - Row 20, the other test modules: the Windows probe recorded no collision, and did record two
   threads reaching the parser in `test_builtin_pager_keeps_toolbar_live` on `builtin_pager` and
   `reserved_row_toolbar`, and in `test_pager.py` on `builtin_pager` only. A test-only change is

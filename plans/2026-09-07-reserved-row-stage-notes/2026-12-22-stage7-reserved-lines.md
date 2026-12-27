@@ -121,7 +121,7 @@ As of 2026-12-22. Section 8 has what was run since.
 
 The plan had these four as PRs of their own. At the maintainer's request they went into PR #1912,
 which was then reviewed and tested on all three systems. Its head is `5459941d`. D1, D2 and D3 are
-described, each with its cause and its fix, under "Open defects in reserved rendering" in
+described, each with its cause and its fix, under "Defects in reserved rendering" in
 [the plan](../2026-09-07-reserved-row-implementation-plan.md).
 
 ### What was changed

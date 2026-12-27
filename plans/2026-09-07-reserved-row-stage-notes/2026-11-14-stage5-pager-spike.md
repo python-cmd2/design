@@ -749,8 +749,8 @@ what does not is filed in the implementation plan.
 - #1846: in the Windows legacy console, `ppaged()` output in `more` shows escape sequences.
 - #1847: `read_secret()` keeps the newline of a pasted secret. Confirmed on macOS on `main` with a
   real bracketed paste while drafting, so it is not only the legacy console's.
-- The resize just after a command line is submitted is not on `main`: it is D1 under "Open defects
-  in reserved rendering" in the plan, and a Stage 8 entry criterion.
+- The resize just after a command line is submitted is not on `main`: it is D1 under "Defects in
+  reserved rendering" in the plan, and a Stage 8 entry criterion.
 
 ## Two loose ends from the Windows checks, answered (2026-12-01)
 
