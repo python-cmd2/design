@@ -4,8 +4,8 @@ requires-python = ">=3.11"
 
 [[package]]
 name = "cmd2"
-version = "4.4.6.dev343+gfa91588f4"
-source = { git = "https://github.com/python-cmd2/cmd2?branch=reserved_row_toolbar#fa91588f4a7b07555447a102b87d07670f9805ed" }
+version = "4.5.1.dev379+geb5fe5169"
+source = { git = "https://github.com/python-cmd2/cmd2?branch=reserved_row_toolbar#eb5fe5169e65b53a4998cabc1f8c550953394eb8" }
 dependencies = [
     { name = "prompt-toolkit" },
     { name = "pyperclip" },
